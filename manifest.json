@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "نوا چت",
+  "short_name": "نوا چت",
+  "description": "پیام‌رسان آنلاین و سریع نوا چت",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "background_color": "#020306",
+  "theme_color": "#020306",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/1041/1041916.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
