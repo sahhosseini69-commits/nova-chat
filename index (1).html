@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="description" content="پیام‌رسان آنلاین و سریع نوا چت">
+    <meta name="theme-color" content="#020306">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="نوا چت">
+    <title>نوا چت | پیام‌رسان آنلاین</title>
+    <link rel="icon" type="image/png" href="https://cdn-icons-png.flaticon.com/512/1041/1041916.png">
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/1041/1041916.png">
+    <link rel="manifest" href="manifest.json">
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="bg-orb orb-1"></div>
+    <div class="bg-orb orb-2"></div>
+
+    <!-- صفحه ۱: ورود / ساخت حساب کاربری -->
+    <div class="glass-card auth-container" id="auth-screen">
+        <div class="brand-logo">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="url(#grad1)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <defs>
+                    <linearGradient id="grad1" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#38bdf8" />
+                        <stop offset="100%" stop-color="#818cf8" />
+                    </linearGradient>
+                </defs>
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+            </svg>
+        </div>
+        <h2>ورود یا ساخت حساب</h2>
+        <p class="subtitle">نام کاربری و رمز عبور خود را وارد کنید</p>
+        
+        <form id="register-form">
+            <div class="input-group">
+                <input type="text" id="username-input" placeholder="نام کاربری (Username)" dir="ltr" required>
+            </div>
+            <div class="input-group">
+                <input type="password" id="password-input" placeholder="رمز عبور (Password)" dir="ltr" required>
+            </div>
+            
+            <div id="auth-error" class="auth-error hidden"></div>
+
+            <button type="submit" class="primary-btn" id="auth-submit-btn">
+                <span>ورود به چت</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M13.8 12H3"/></svg>
+            </button>
+        </form>
+    </div>
+
+    <!-- صفحه ۲: محیط اصلی پیام‌رسان -->
+    <div class="glass-card app-layout hidden" id="chat-screen">
+        
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="my-profile">
+                    <div class="avatar" id="my-avatar">U</div>
+                    <div>
+                        <h4 id="my-username" dir="ltr">@username</h4>
+                        <span class="online-text">● آنلاین</span>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <button class="icon-btn" onclick="openNewChatModal()" title="جستجوی کاربر با یوزرنیم">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                    </button>
+                    <button class="icon-btn danger" onclick="logout()" title="خروج از حساب">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="search-box">
+                <input type="text" id="search-chat" placeholder="جستجوی یوزرنیم..." oninput="filterUsers()">
+            </div>
+
+            <div class="section-label">گفتگوها و کاربران آنلاین</div>
+            <div class="chat-list" id="chat-list"></div>
+        </aside>
+
+        <main class="chat-main" id="chat-main">
+            <div class="chat-header">
+                <div class="active-chat-info">
+                    <!-- دکمه بازگشت مخصوص نمایشگر موبایل -->
+                    <button type="button" class="icon-btn mobile-back-btn" onclick="backToChatList()" title="بازگشت به لیست چت‌ها">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                            <polyline points="12 5 19 12 12 19"></polyline>
+                        </svg>
+                    </button>
+                    <div class="avatar" id="active-chat-avatar">#</div>
+                    <div>
+                        <h3 id="active-chat-title">گروه عمومی نوا</h3>
+                        <span class="status-sub" id="active-chat-status">گفتگوی زنده همه کاربران</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="chat-messages" id="chat-messages"></div>
+
+            <div class="emoji-picker hidden" id="emoji-picker">
+                <span onclick="insertEmoji('😀')">😀</span>
+                <span onclick="insertEmoji('😂')">😂</span>
+                <span onclick="insertEmoji('🔥')">🔥</span>
+                <span onclick="insertEmoji('❤️')">❤️</span>
+                <span onclick="insertEmoji('👍')">👍</span>
+                <span onclick="insertEmoji('😎')">😎</span>
+                <span onclick="insertEmoji('🚀')">🚀</span>
+                <span onclick="insertEmoji('✨')">✨</span>
+                <span onclick="insertEmoji('💯')">💯</span>
+                <span onclick="insertEmoji('🤔')">🤔</span>
+            </div>
+
+            <form class="chat-input-area" id="chat-form">
+                <button type="button" class="icon-btn" onclick="toggleEmojiPicker()" title="ایموجی">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><line x1="9" y1="9" x2="9.01" y2="9"></line><line x1="15" y1="9" x2="15.01" y2="9"></line></svg>
+                </button>
+                
+                <label class="icon-btn" title="ارسال تصویر" style="cursor: pointer;">
+                    <input type="file" id="image-input" accept="image/*" hidden onchange="sendImage(event)">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                </label>
+
+                <input type="text" id="message-input" placeholder="پیام خود را بنویسید..." autocomplete="off">
+                
+                <button type="submit" class="send-btn" title="ارسال">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="22" y1="2" x2="11" y2="13"></line>
+                        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                    </svg>
+                </button>
+            </form>
+        </main>
+    </div>
+
+    <!-- پنجره جستجو و شروع چت با یوزرنیم -->
+    <div class="modal-overlay hidden" id="new-chat-modal">
+        <div class="glass-card modal-box">
+            <h3>
