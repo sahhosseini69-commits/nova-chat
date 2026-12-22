@@ -1,34 +1,65 @@
 const firebaseConfig = {
-  apiKey: "AIzaSyCqIZyNIRoTODvqWF4VyiGNmPp6tDBC8SY",
-  authDomain: "nova-chat-73222.firebaseapp.com",
-  databaseURL: "https://nova-chat-73222-default-rtdb.firebaseio.com",
-  projectId: "nova-chat-73222",
-  storageBucket: "nova-chat-73222.firebasestorage.app",
-  messagingSenderId: "695375523055",
-  appId: "1:695375523055:web:360fa574c979791496bf1a",
-  measurementId: "G-7N2F5FMECY"
+    apiKey: "AIzaSyCqIZyNIRoTODvqWF4VyiGNmPp6tDBC8SY",
+    authDomain: "nova-chat-73222.firebaseapp.com",
+    databaseURL: "https://nova-chat-73222-default-rtdb.firebaseio.com",
+    projectId: "nova-chat-73222",
+    storageBucket: "nova-chat-73222.firebasestorage.app",
+    messagingSenderId: "695375523055",
+    appId: "1:695375523055:web:360fa574c979791496bf1a",
+    measurementId: "G-7N2F5FMECY"
 };
+
+const SYNTHETIC_EMAIL_DOMAIN = 'users.novachat.app';
+const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
+const MIN_PASSWORD_LENGTH = 6;
+const MAX_MESSAGE_LENGTH = 4000;
+const MESSAGES_PAGE_SIZE = 100;
+const MAX_RAW_IMAGE_BYTES = 15 * 1024 * 1024;
+const MAX_IMAGE_DATA_URL_LENGTH = 750000;
 
 const authScreen = document.getElementById('auth-screen');
 const chatScreen = document.getElementById('chat-screen');
 const registerForm = document.getElementById('register-form');
 const authErrorEl = document.getElementById('auth-error');
+const authSubmitBtn = document.getElementById('auth-submit-btn');
 const chatForm = document.getElementById('chat-form');
+const chatMain = document.getElementById('chat-main');
 const messageInput = document.getElementById('message-input');
 const chatMessages = document.getElementById('chat-messages');
 const chatListEl = document.getElementById('chat-list');
+const searchChatInput = document.getElementById('search-chat');
+const emojiPicker = document.getElementById('emoji-picker');
+const myStatusEl = document.querySelector('.my-profile .online-text');
 
 let db = null;
+let auth = null;
 let fb = null;
+let authMod = null;
 let firebaseReady = false;
+
 let currentUser = null;
 let activeRoomId = 'general';
 let activeTargetUser = null;
 let allUsersMap = {};
+
+let unsubscribeUsers = null;
+let unsubscribeConnected = null;
 let unsubscribeMessages = null;
+let activeRoomToken = 0;
+
+let authFlowActive = false;
+let enteringUid = null;
+let toastTimer = null;
+
+// پاک‌سازی نشست قدیمی (رمز عبور خام در نسخه قبلی)
+try {
+    localStorage.removeItem('novaLiveSession');
+} catch (_) {
+    // نادیده گرفتن خطای دسترسی احتمالی به localStorage
+}
 
 function showAuthError(msg) {
-    authErrorEl.innerText = msg;
+    authErrorEl.textContent = msg;
     authErrorEl.classList.remove('hidden');
 }
 
@@ -36,348 +67,825 @@ function hideAuthError() {
     authErrorEl.classList.add('hidden');
 }
 
-function getPrivateRoomId(user1, user2) {
-    return [user1.toLowerCase(), user2.toLowerCase()].sort().join('__');
+function showChatNotice(msg) {
+    let notice = document.getElementById('chat-notice');
+    if (!notice) {
+        notice = document.createElement('div');
+        notice.id = 'chat-notice';
+        notice.className = 'auth-error';
+        notice.setAttribute('role', 'alert');
+        notice.style.position = 'absolute';
+        notice.style.top = '72px';
+        notice.style.left = '16px';
+        notice.style.right = '16px';
+        notice.style.zIndex = '15';
+        chatMain.appendChild(notice);
+    }
+
+    notice.textContent = msg;
+    notice.classList.remove('hidden');
+
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+        notice.classList.add('hidden');
+    }, 4500);
 }
 
-async function initFirebase() {
-    try {
-        const [appMod, dbMod] = await Promise.all([
-            import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
-            import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js")
-        ]);
-        const app = appMod.initializeApp(firebaseConfig);
-        db = dbMod.getDatabase(app);
-        fb = dbMod;
-        firebaseReady = true;
-
-        const savedSession = localStorage.getItem('novaLiveSession');
-        if (savedSession) {
-            const parsed = JSON.parse(savedSession);
-            const snap = await fb.get(fb.ref(db, `users/${parsed.key}`));
-            if (snap.exists() && snap.val().password === parsed.password) {
-                currentUser = snap.val();
-                enterApp();
-            } else {
-                localStorage.removeItem('novaLiveSession');
-            }
-        }
-    } catch (err) {
-        console.error(err);
-        showAuthError("خطا در اتصال به سرور گوگل (Firebase)! اتصال اینترنت یا فیلترشکن را بررسی کنید.");
-    }
+function normalizeUsername(raw) {
+    return (raw || '').trim().replace(/^@/, '');
 }
 
-initFirebase();
-
-registerForm.addEventListener('submit', async function(e) {
-    e.preventDefault();
-
-    if (!firebaseReady) {
-        showAuthError("در حال اتصال به سرور... چند ثانیه صبر کنید (در صورت عدم اتصال، فیلترشکن را بررسی کنید).");
-        return;
-    }
-
-    const rawUsername = document.getElementById('username-input').value.trim().replace(/^@/, '');
-    const userKey = rawUsername.toLowerCase();
-    const password = document.getElementById('password-input').value;
-    const submitBtn = document.getElementById('auth-submit-btn');
-
-    if (!rawUsername || !password) return;
-    submitBtn.disabled = true;
-
-    try {
-        const userRef = fb.ref(db, `users/${userKey}`);
-        const snapshot = await fb.get(userRef);
-
-        if (snapshot.exists()) {
-            const userData = snapshot.val();
-            if (userData.password === password) {
-                hideAuthError();
-                currentUser = userData;
-                localStorage.setItem('novaLiveSession', JSON.stringify(currentUser));
-                enterApp();
-            } else {
-                showAuthError(`نام کاربری @${userData.username} قبلاً ثبت شده و رمز عبور اشتباه است!`);
-            }
-        } else {
-            hideAuthError();
-            const newUser = {
-                username: rawUsername,
-                key: userKey,
-                password: password,
-                online: true
-            };
-            await fb.set(userRef, newUser);
-            currentUser = newUser;
-            localStorage.setItem('novaLiveSession', JSON.stringify(currentUser));
-            enterApp();
-        }
-    } catch (err) {
-        showAuthError("خطا در اتصال به دیتابیس! دسترسی Rules فایربیس را بررسی کنید.");
-        console.error(err);
-    } finally {
-        submitBtn.disabled = false;
-    }
-});
-
-function enterApp() {
-    authScreen.classList.add('hidden');
-    chatScreen.classList.remove('hidden');
-    chatScreen.classList.remove('mobile-chat-open');
-
-    document.getElementById('my-username').innerText = `@${currentUser.username}`;
-    document.getElementById('my-avatar').innerText = currentUser.username.charAt(0).toUpperCase();
-
-    const myStatusRef = fb.ref(db, `users/${currentUser.key}/online`);
-    fb.set(myStatusRef, true);
-    fb.onDisconnect(myStatusRef).set(false);
-
-    fb.onValue(fb.ref(db, 'users'), (snapshot) => {
-        allUsersMap = snapshot.val() || {};
-        renderUsersList();
-        updateActiveHeaderStatus();
-    });
-
-    selectRoom('general', null, false);
+function usernameToEmail(userKey) {
+    return `${userKey}@${SYNTHETIC_EMAIL_DOMAIN}`;
 }
 
-window.logout = async function() {
-    if (currentUser && firebaseReady) {
-        await fb.set(fb.ref(db, `users/${currentUser.key}/online`), false);
-    }
-    localStorage.removeItem('novaLiveSession');
-    currentUser = null;
-    if (unsubscribeMessages) unsubscribeMessages();
-    chatScreen.classList.add('hidden');
-    chatScreen.classList.remove('mobile-chat-open');
-    authScreen.classList.remove('hidden');
-    registerForm.reset();
-};
-
-window.backToChatList = function() {
-    chatScreen.classList.remove('mobile-chat-open');
-};
-
-function renderUsersList(filterText = '') {
-    chatListEl.innerHTML = '';
-
-    const generalItem = document.createElement('div');
-    generalItem.className = `chat-item ${activeRoomId === 'general' ? 'active' : ''}`;
-    generalItem.onclick = () => selectRoom('general', null, true);
-    generalItem.innerHTML = `
-        <div class="avatar">#</div>
-        <div class="chat-item-info">
-            <div class="chat-item-top">
-                <span class="chat-item-name">گروه عمومی نوا</span>
-            </div>
-            <div class="chat-item-preview">چت همگانی تمام کاربران</div>
-        </div>
-    `;
-    chatListEl.appendChild(generalItem);
-
-    Object.values(allUsersMap).forEach(user => {
-        if (user.key === currentUser.key) return;
-        if (filterText && !user.username.toLowerCase().includes(filterText.toLowerCase())) return;
-
-        const roomId = getPrivateRoomId(currentUser.key, user.key);
-        const isOnline = user.online === true;
-
-        const item = document.createElement('div');
-        item.className = `chat-item ${activeRoomId === roomId ? 'active' : ''}`;
-        item.onclick = () => selectRoom(roomId, user, true);
-
-        item.innerHTML = `
-            <div class="avatar-wrapper">
-                <div class="avatar">${user.username.charAt(0).toUpperCase()}</div>
-                <span class="status-dot ${isOnline ? 'online' : 'offline'}"></span>
-            </div>
-            <div class="chat-item-info">
-                <div class="chat-item-top">
-                    <span class="chat-item-name" dir="ltr">@${user.username}</span>
-                </div>
-                <div class="chat-item-preview" style="color: ${isOnline ? '#10b981' : '#64748b'}">
-                    ${isOnline ? 'آنلاین' : 'آفلاین'}
-                </div>
-            </div>
-        `;
-        chatListEl.appendChild(item);
-    });
+function emailToUserKey(email) {
+    if (typeof email !== 'string') return '';
+    const suffix = `@${SYNTHETIC_EMAIL_DOMAIN}`;
+    if (!email.toLowerCase().endsWith(suffix)) return '';
+    return email.slice(0, -suffix.length).toLowerCase();
 }
 
-window.filterUsers = function() {
-    const query = document.getElementById('search-chat').value;
-    renderUsersList(query);
-};
-
-function updateActiveHeaderStatus() {
-    if (!activeTargetUser) return;
-    const freshUser = allUsersMap[activeTargetUser.key];
-    if (freshUser) {
-        const isOnline = freshUser.online === true;
-        const statusEl = document.getElementById('active-chat-status');
-        statusEl.innerText = isOnline ? '● آنلاین' : 'آفلاین';
-        statusEl.style.color = isOnline ? '#10b981' : '#94a3b8';
-    }
+function getPrivateRoomId(uid1, uid2) {
+    return [uid1, uid2].sort().join('-');
 }
 
-function selectRoom(roomId, targetUser, openMobileView = true) {
-    activeRoomId = roomId;
-    activeTargetUser = targetUser;
+function isValidImageDataUrl(value) {
+    return typeof value === 'string' && /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(value);
+}
 
-    if (openMobileView) {
-        chatScreen.classList.add('mobile-chat-open');
-    }
-
-    if (roomId === 'general') {
-        document.getElementById('active-chat-title').innerText = 'گروه عمومی نوا';
-        document.getElementById('active-chat-avatar').innerText = '#';
-        const statusEl = document.getElementById('active-chat-status');
-        statusEl.innerText = 'گفتگوی زنده همه کاربران';
-        statusEl.style.color = '#38bdf8';
-    } else {
-        document.getElementById('active-chat-title').innerText = `@${targetUser.username}`;
-        document.getElementById('active-chat-avatar').innerText = targetUser.username.charAt(0).toUpperCase();
-        updateActiveHeaderStatus();
-    }
-
-    renderUsersList(document.getElementById('search-chat').value);
-
-    if (unsubscribeMessages) unsubscribeMessages();
-    chatMessages.innerHTML = '';
-    const renderedIds = new Set();
-    let isInitialLoad = true;
-
-    const messagesRef = fb.ref(db, `messages/${roomId}`);
-    
-    unsubscribeMessages = fb.onValue(messagesRef, (snapshot) => {
-        const data = snapshot.val();
-        if (!data) {
-            chatMessages.innerHTML = '';
-            renderedIds.clear();
-            isInitialLoad = false;
-            return;
-        }
-
-        let hasNewMessage = false;
-
-        Object.entries(data).forEach(([msgId, msg]) => {
-            if (renderedIds.has(msgId)) return;
-            renderedIds.add(msgId);
-            hasNewMessage = true;
-
-            const isMine = msg.senderKey === currentUser.key;
-            const msgDiv = document.createElement('div');
-            msgDiv.className = `message ${isMine ? 'sent' : 'received'}`;
-
-            if (isInitialLoad) {
-                msgDiv.style.animation = 'none';
-            }
-
-            let contentHtml = '';
-            if (!isMine) {
-                contentHtml += `<span class="sender-name" dir="ltr">@${msg.senderName}</span>`;
-            }
-            if (msg.text) {
-                contentHtml += `<p>${msg.text}</p>`;
-            }
-            if (msg.image) {
-                contentHtml += `<img src="${msg.image}" alt="تصویر">`;
-            }
-            contentHtml += `<div class="msg-footer"><span>${msg.time}</span>${isMine ? '<span>✓✓</span>' : ''}</div>`;
-
-            msgDiv.innerHTML = contentHtml;
-            chatMessages.appendChild(msgDiv);
-        });
-
-        if (hasNewMessage) {
-            chatMessages.scrollTo({
-                top: chatMessages.scrollHeight,
-                behavior: isInitialLoad ? 'auto' : 'smooth'
-            });
-        }
-
-        isInitialLoad = false;
-    });
+function isPermissionDeniedError(err) {
+    const code = String(err?.code || '').toUpperCase();
+    const message = String(err?.message || '').toUpperCase();
+    return code.includes('PERMISSION_DENIED') || message.includes('PERMISSION_DENIED');
 }
 
 function getCurrentTime() {
     return new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
 }
 
-chatForm.addEventListener('submit', async function(e) {
+function setSubmitLoading(isLoading) {
+    authSubmitBtn.disabled = isLoading;
+}
+
+function setMyConnectionIndicator(isOnline) {
+    if (!myStatusEl) return;
+    myStatusEl.textContent = isOnline ? '● آنلاین' : '● در حال اتصال...';
+    myStatusEl.style.color = isOnline ? '#10b981' : '#f59e0b';
+}
+
+function getAuthErrorMessage(err) {
+    switch (err?.code) {
+        case 'auth/invalid-email':
+            return 'فرمت نام کاربری نامعتبر است. فقط حروف انگلیسی، عدد و زیرخط (_) مجاز است.';
+        case 'auth/wrong-password':
+        case 'auth/email-already-in-use':
+            return 'این نام کاربری قبلاً ثبت شده و رمز عبور اشتباه است.';
+        case 'auth/weak-password':
+            return `رمز عبور باید حداقل ${MIN_PASSWORD_LENGTH} کاراکتر باشد.`;
+        case 'auth/operation-not-allowed':
+            return 'ورود با Email/Password در Firebase Authentication هنوز فعال نشده است.';
+        case 'auth/too-many-requests':
+            return 'تعداد تلاش‌ها زیاد بوده است. لطفاً کمی صبر کنید و دوباره امتحان کنید.';
+        case 'auth/network-request-failed':
+            return 'خطا در اتصال شبکه به سرور گوگل (Firebase). اینترنت یا فیلترشکن را بررسی کنید.';
+        default:
+            return 'خطا در احراز هویت! تنظیمات Firebase و اتصال اینترنت را بررسی کنید.';
+    }
+}
+
+function cleanupListeners() {
+    if (unsubscribeMessages) {
+        unsubscribeMessages();
+        unsubscribeMessages = null;
+    }
+    if (unsubscribeUsers) {
+        unsubscribeUsers();
+        unsubscribeUsers = null;
+    }
+    if (unsubscribeConnected) {
+        unsubscribeConnected();
+        unsubscribeConnected = null;
+    }
+    activeRoomToken += 1;
+}
+
+function resetToAuthScreen() {
+    cleanupListeners();
+    currentUser = null;
+    enteringUid = null;
+    allUsersMap = {};
+    activeRoomId = 'general';
+    activeTargetUser = null;
+
+    chatListEl.textContent = '';
+    chatMessages.textContent = '';
+    emojiPicker.classList.add('hidden');
+    searchChatInput.value = '';
+    chatScreen.classList.add('hidden');
+    chatScreen.classList.remove('mobile-chat-open');
+    authScreen.classList.remove('hidden');
+}
+
+async function initFirebase() {
+    try {
+        const [appMod, dbMod, authModule] = await Promise.all([
+            import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
+            import('https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js'),
+            import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js')
+        ]);
+
+        const app = appMod.initializeApp(firebaseConfig);
+        db = dbMod.getDatabase(app);
+        auth = authModule.getAuth(app);
+        fb = dbMod;
+        authMod = authModule;
+        firebaseReady = true;
+
+        authMod.onAuthStateChanged(auth, async (authUser) => {
+            if (!authUser) {
+                if (!authFlowActive) {
+                    resetToAuthScreen();
+                }
+                return;
+            }
+
+            if (authFlowActive) return;
+
+            try {
+                await completeLogin(authUser, null);
+            } catch (err) {
+                console.error(err);
+                showAuthError(
+                    isPermissionDeniedError(err)
+                        ? 'دسترسی به دیتابیس مسدود است! Rules فایربیس را مطابق نسخه جدید تنظیم کنید.'
+                        : 'خطا در بارگذاری اطلاعات حساب کاربری!'
+                );
+                await authMod.signOut(auth).catch(() => {});
+                resetToAuthScreen();
+            }
+        });
+    } catch (err) {
+        console.error(err);
+        showAuthError('خطا در اتصال به سرور گوگل (Firebase)! اتصال اینترنت یا فیلترشکن را بررسی کنید.');
+    }
+}
+
+initFirebase();
+
+async function ensureUserProfile(authUser, preferredUsername) {
+    const userKey = emailToUserKey(authUser.email);
+    if (!userKey || !USERNAME_REGEX.test(userKey)) {
+        throw new Error('INVALID_AUTH_IDENTITY');
+    }
+
+    const userRef = fb.ref(db, `users/${userKey}`);
+    const snapshot = await fb.get(userRef);
+
+    if (snapshot.exists()) {
+        const existing = snapshot.val();
+        if (existing && existing.uid === authUser.uid) {
+            return existing;
+        }
+        throw new Error('USERNAME_UID_MISMATCH');
+    }
+
+    const candidate = normalizeUsername(preferredUsername || authUser.displayName || userKey);
+    const displayUsername =
+        USERNAME_REGEX.test(candidate) && candidate.toLowerCase() === userKey
+            ? candidate
+            : userKey;
+
+    const newUser = {
+        uid: authUser.uid,
+        username: displayUsername,
+        key: userKey,
+        online: true,
+        lastSeen: fb.serverTimestamp()
+    };
+
+    await fb.set(userRef, newUser);
+    return { ...newUser, lastSeen: Date.now() };
+}
+
+async function completeLogin(authUser, preferredUsername) {
+    if (currentUser && currentUser.uid === authUser.uid) return;
+    if (enteringUid === authUser.uid) return;
+
+    enteringUid = authUser.uid;
+    try {
+        const profile = await ensureUserProfile(authUser, preferredUsername);
+        hideAuthError();
+        currentUser = profile;
+        enterApp();
+    } finally {
+        enteringUid = null;
+    }
+}
+
+registerForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+
+    if (!firebaseReady) {
+        showAuthError('در حال اتصال به سرور... چند ثانیه صبر کنید (در صورت عدم اتصال، فیلترشکن را بررسی کنید).');
+        return;
+    }
+
+    const rawUsername = normalizeUsername(document.getElementById('username-input').value);
+    const userKey = rawUsername.toLowerCase();
+    const password = document.getElementById('password-input').value;
+
+    if (!USERNAME_REGEX.test(rawUsername)) {
+        showAuthError('نام کاربری باید بین ۳ تا ۲۰ کاراکتر و فقط شامل حروف انگلیسی، عدد و زیرخط (_) باشد.');
+        return;
+    }
+
+    if (password.length < MIN_PASSWORD_LENGTH) {
+        showAuthError(`رمز عبور باید حداقل ${MIN_PASSWORD_LENGTH} کاراکتر باشد.`);
+        return;
+    }
+
+    const email = usernameToEmail(userKey);
+    hideAuthError();
+    setSubmitLoading(true);
+    authFlowActive = true;
+
+    try {
+        let cred;
+        try {
+            cred = await authMod.signInWithEmailAndPassword(auth, email, password);
+        } catch (signInErr) {
+            if (signInErr.code === 'auth/user-not-found' || signInErr.code === 'auth/invalid-credential') {
+                cred = await authMod.createUserWithEmailAndPassword(auth, email, password);
+                await authMod.updateProfile(cred.user, { displayName: rawUsername }).catch(() => {});
+            } else {
+                throw signInErr;
+            }
+        }
+
+        await completeLogin(cred.user, rawUsername);
+        registerForm.reset();
+    } catch (err) {
+        console.error(err);
+        if (isPermissionDeniedError(err)) {
+            showAuthError('دسترسی به دیتابیس رد شد! Rules جدید Realtime Database را در کنسول Firebase ثبت کنید.');
+            await authMod.signOut(auth).catch(() => {});
+            resetToAuthScreen();
+        } else if (err?.message === 'USERNAME_UID_MISMATCH') {
+            showAuthError('این نام کاربری متعلق به حساب دیگری است.');
+            await authMod.signOut(auth).catch(() => {});
+            resetToAuthScreen();
+        } else if (err?.code) {
+            showAuthError(getAuthErrorMessage(err));
+        } else {
+            showAuthError('خطای غیرمنتظره در ورود به حساب رخ داد.');
+        }
+    } finally {
+        authFlowActive = false;
+        setSubmitLoading(false);
+    }
+});
+
+function enterApp() {
+    cleanupListeners();
+
+    authScreen.classList.add('hidden');
+    chatScreen.classList.remove('hidden');
+    chatScreen.classList.remove('mobile-chat-open');
+
+    document.getElementById('my-username').textContent = `@${currentUser.username}`;
+    document.getElementById('my-avatar').textContent = currentUser.username.charAt(0).toUpperCase();
+    setMyConnectionIndicator(false);
+
+    const myStatusRef = fb.ref(db, `users/${currentUser.key}/online`);
+    const myLastSeenRef = fb.ref(db, `users/${currentUser.key}/lastSeen`);
+    const connectedRef = fb.ref(db, '.info/connected');
+
+    unsubscribeConnected = fb.onValue(connectedRef, (snap) => {
+        const isConnected = snap.val() === true;
+        setMyConnectionIndicator(isConnected);
+
+        if (isConnected && currentUser) {
+            fb.onDisconnect(myStatusRef).set(false).catch(() => {});
+            fb.onDisconnect(myLastSeenRef).set(fb.serverTimestamp()).catch(() => {});
+            fb.set(myStatusRef, true).catch(() => {});
+            fb.set(myLastSeenRef, fb.serverTimestamp()).catch(() => {});
+        }
+    });
+
+    unsubscribeUsers = fb.onValue(
+        fb.ref(db, 'users'),
+        (snapshot) => {
+            if (!currentUser) return;
+            allUsersMap = snapshot.val() || {};
+            renderUsersList(searchChatInput.value);
+            updateActiveHeaderStatus();
+        },
+        (err) => {
+            console.error(err);
+            showChatNotice('خطا در دریافت لیست کاربران! دسترسی Rules دیتابیس را بررسی کنید.');
+        }
+    );
+
+    selectRoom('general', null, false);
+}
+
+window.logout = async function () {
+    const userToOffline = currentUser;
+    cleanupListeners();
+
+    try {
+        if (userToOffline && firebaseReady && auth?.currentUser) {
+            const myStatusRef = fb.ref(db, `users/${userToOffline.key}/online`);
+            const myLastSeenRef = fb.ref(db, `users/${userToOffline.key}/lastSeen`);
+            await Promise.allSettled([
+                fb.onDisconnect(myStatusRef).cancel(),
+                fb.onDisconnect(myLastSeenRef).cancel(),
+                fb.set(myStatusRef, false),
+                fb.set(myLastSeenRef, fb.serverTimestamp())
+            ]);
+        }
+        if (authMod && auth) {
+            await authMod.signOut(auth);
+        }
+    } catch (err) {
+        console.error(err);
+    } finally {
+        resetToAuthScreen();
+        registerForm.reset();
+    }
+};
+
+window.backToChatList = function () {
+    chatScreen.classList.remove('mobile-chat-open');
+};
+
+function createAvatarElement(text) {
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    avatar.textContent = text;
+    return avatar;
+}
+
+function renderUsersList(filterText = '') {
+    if (!currentUser) return;
+    chatListEl.textContent = '';
+
+    const normalizedFilter = filterText.trim().replace(/^@/, '').toLowerCase();
+
+    // گزینه ثابت گروه عمومی
+    const generalItem = document.createElement('div');
+    generalItem.className = `chat-item ${activeRoomId === 'general' ? 'active' : ''}`;
+    generalItem.addEventListener('click', () => selectRoom('general', null, true));
+
+    const generalInfo = document.createElement('div');
+    generalInfo.className = 'chat-item-info';
+
+    const generalTop = document.createElement('div');
+    generalTop.className = 'chat-item-top';
+    const generalName = document.createElement('span');
+    generalName.className = 'chat-item-name';
+    generalName.textContent = 'گروه عمومی نوا';
+    generalTop.appendChild(generalName);
+
+    const generalPreview = document.createElement('div');
+    generalPreview.className = 'chat-item-preview';
+    generalPreview.textContent = 'چت همگانی تمام کاربران';
+
+    generalInfo.append(generalTop, generalPreview);
+    generalItem.append(createAvatarElement('#'), generalInfo);
+    chatListEl.appendChild(generalItem);
+
+    // لیست کاربران آنلاین و آفلاین (آنلاین‌ها بالاتر)
+    const users = Object.values(allUsersMap)
+        .filter((user) => {
+            if (!user || !user.uid || !user.key || !user.username) return false;
+            if (user.uid === currentUser.uid) return false;
+            if (normalizedFilter && !user.username.toLowerCase().includes(normalizedFilter)) return false;
+            return true;
+        })
+        .sort((a, b) => {
+            const onlineDiff = Number(b.online === true) - Number(a.online === true);
+            if (onlineDiff !== 0) return onlineDiff;
+            return a.username.localeCompare(b.username, 'en', { sensitivity: 'base' });
+        });
+
+    users.forEach((user) => {
+        const roomId = getPrivateRoomId(currentUser.uid, user.uid);
+        const isOnline = user.online === true;
+
+        const item = document.createElement('div');
+        item.className = `chat-item ${activeRoomId === roomId ? 'active' : ''}`;
+        item.addEventListener('click', () => selectRoom(roomId, user, true));
+
+        const avatarWrapper = document.createElement('div');
+        avatarWrapper.className = 'avatar-wrapper';
+        const dot = document.createElement('span');
+        dot.className = `status-dot ${isOnline ? 'online' : 'offline'}`;
+        avatarWrapper.append(createAvatarElement(user.username.charAt(0).toUpperCase()), dot);
+
+        const info = document.createElement('div');
+        info.className = 'chat-item-info';
+
+        const top = document.createElement('div');
+        top.className = 'chat-item-top';
+        const nameEl = document.createElement('span');
+        nameEl.className = 'chat-item-name';
+        nameEl.setAttribute('dir', 'ltr');
+        nameEl.textContent = `@${user.username}`;
+        top.appendChild(nameEl);
+
+        const preview = document.createElement('div');
+        preview.className = 'chat-item-preview';
+        preview.style.color = isOnline ? '#10b981' : '#64748b';
+        preview.textContent = isOnline ? 'آنلاین' : 'آفلاین';
+
+        info.append(top, preview);
+        item.append(avatarWrapper, info);
+        chatListEl.appendChild(item);
+    });
+}
+
+window.filterUsers = function () {
+    renderUsersList(searchChatInput.value);
+};
+
+function updateActiveHeaderStatus() {
+    if (!activeTargetUser) return;
+    const freshUser = allUsersMap[activeTargetUser.key];
+    if (freshUser) {
+        activeTargetUser = freshUser;
+        const isOnline = freshUser.online === true;
+        const statusEl = document.getElementById('active-chat-status');
+        statusEl.textContent = isOnline ? '● آنلاین' : 'آفلاین';
+        statusEl.style.color = isOnline ? '#10b981' : '#94a3b8';
+    }
+}
+
+function showEmptyChatState(text) {
+    chatMessages.textContent = '';
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'empty-chat-state';
+    emptyEl.textContent = text;
+    chatMessages.appendChild(emptyEl);
+}
+
+function clearEmptyChatState() {
+    const emptyEl = chatMessages.querySelector('.empty-chat-state');
+    if (emptyEl) emptyEl.remove();
+}
+
+function isNearBottom() {
+    return chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 180;
+}
+
+function scrollToBottom(smooth = true) {
+    chatMessages.scrollTo({
+        top: chatMessages.scrollHeight,
+        behavior: smooth ? 'smooth' : 'auto'
+    });
+}
+
+function createMessageElement(msg, isInitial) {
+    const isMine = msg.senderUid === currentUser.uid;
+    const msgDiv = document.createElement('div');
+    msgDiv.className = `message ${isMine ? 'sent' : 'received'}`;
+
+    if (isInitial) {
+        msgDiv.style.animation = 'none';
+    }
+
+    if (!isMine && msg.senderName) {
+        const senderEl = document.createElement('span');
+        senderEl.className = 'sender-name';
+        senderEl.setAttribute('dir', 'ltr');
+        senderEl.textContent = `@${msg.senderName}`;
+        msgDiv.appendChild(senderEl);
+    }
+
+    if (typeof msg.text === 'string' && msg.text.length > 0) {
+        const textEl = document.createElement('p');
+        textEl.textContent = msg.text;
+        msgDiv.appendChild(textEl);
+    }
+
+    if (isValidImageDataUrl(msg.image)) {
+        const shouldFollow = isInitial || isMine || isNearBottom();
+        const imgEl = document.createElement('img');
+        imgEl.src = msg.image;
+        imgEl.alt = 'تصویر ارسالی';
+        imgEl.loading = 'lazy';
+        imgEl.decoding = 'async';
+        imgEl.addEventListener(
+            'load',
+            () => {
+                if (shouldFollow) scrollToBottom(false);
+            },
+            { once: true }
+        );
+        msgDiv.appendChild(imgEl);
+    }
+
+    const footerEl = document.createElement('div');
+    footerEl.className = 'msg-footer';
+    const timeEl = document.createElement('span');
+    timeEl.textContent = typeof msg.time === 'string' ? msg.time : '';
+    footerEl.appendChild(timeEl);
+
+    if (isMine) {
+        const checkEl = document.createElement('span');
+        checkEl.textContent = '✓';
+        checkEl.title = 'ثبت‌شده در سرور';
+        footerEl.appendChild(checkEl);
+    }
+
+    msgDiv.appendChild(footerEl);
+    return { msgDiv, isMine };
+}
+
+async function selectRoom(roomId, targetUser, openMobileView = true) {
+    if (!currentUser) return;
+
+    activeRoomId = roomId;
+    activeTargetUser = targetUser;
+    emojiPicker.classList.add('hidden');
+
+    if (openMobileView) {
+        chatScreen.classList.add('mobile-chat-open');
+    }
+
+    if (roomId === 'general') {
+        document.getElementById('active-chat-title').textContent = 'گروه عمومی نوا';
+        document.getElementById('active-chat-avatar').textContent = '#';
+        const statusEl = document.getElementById('active-chat-status');
+        statusEl.textContent = 'گفتگوی زنده همه کاربران';
+        statusEl.style.color = '#38bdf8';
+    } else {
+        document.getElementById('active-chat-title').textContent = `@${targetUser.username}`;
+        document.getElementById('active-chat-avatar').textContent = targetUser.username.charAt(0).toUpperCase();
+        updateActiveHeaderStatus();
+    }
+
+    renderUsersList(searchChatInput.value);
+
+    if (unsubscribeMessages) {
+        unsubscribeMessages();
+        unsubscribeMessages = null;
+    }
+
+    const requestToken = ++activeRoomToken;
+    const renderedIds = new Set();
+    chatMessages.textContent = '';
+
+    const messagesQuery = fb.query(
+        fb.ref(db, `messages/${roomId}`),
+        fb.orderByChild('timestamp'),
+        fb.limitToLast(MESSAGES_PAGE_SIZE)
+    );
+
+    try {
+        const initialSnap = await fb.get(messagesQuery);
+        if (requestToken !== activeRoomToken || !currentUser) return;
+
+        const initialEntries = [];
+        initialSnap.forEach((childSnap) => {
+            initialEntries.push([childSnap.key, childSnap.val()]);
+        });
+
+        if (initialEntries.length === 0) {
+            showEmptyChatState('هنوز پیامی در این گفتگو ثبت نشده است. اولین پیام را ارسال کنید!');
+        } else {
+            initialEntries.forEach(([msgId, msg]) => {
+                if (!msg || renderedIds.has(msgId)) return;
+                renderedIds.add(msgId);
+                const { msgDiv } = createMessageElement(msg, true);
+                chatMessages.appendChild(msgDiv);
+            });
+            scrollToBottom(false);
+        }
+    } catch (err) {
+        if (requestToken !== activeRoomToken) return;
+        console.error(err);
+        showEmptyChatState('خطا در دریافت پیام‌ها. دسترسی دیتابیس یا اینترنت را بررسی کنید.');
+        return;
+    }
+
+    unsubscribeMessages = fb.onChildAdded(
+        messagesQuery,
+        (childSnap) => {
+            if (requestToken !== activeRoomToken || !currentUser) return;
+            const msgId = childSnap.key;
+            const msg = childSnap.val();
+            if (!msg || renderedIds.has(msgId)) return;
+
+            const follow = isNearBottom();
+            clearEmptyChatState();
+            renderedIds.add(msgId);
+
+            const { msgDiv, isMine } = createMessageElement(msg, false);
+            chatMessages.appendChild(msgDiv);
+
+            if (isMine || follow) {
+                scrollToBottom(true);
+            }
+        },
+        (err) => {
+            if (requestToken !== activeRoomToken) return;
+            console.error(err);
+            showChatNotice('خطا در دریافت زنده پیام‌های جدید.');
+        }
+    );
+}
+
+chatForm.addEventListener('submit', async function (e) {
     e.preventDefault();
     const text = messageInput.value.trim();
     if (!text || !currentUser || !firebaseReady) return;
 
-    messageInput.value = '';
-    document.getElementById('emoji-picker').classList.add('hidden');
+    if (text.length > MAX_MESSAGE_LENGTH) {
+        showChatNotice(`طول پیام نمی‌تواند بیشتر از ${MAX_MESSAGE_LENGTH} کاراکتر باشد.`);
+        return;
+    }
 
-    await fb.push(fb.ref(db, `messages/${activeRoomId}`), {
-        text: text,
-        senderKey: currentUser.key,
-        senderName: currentUser.username,
-        time: getCurrentTime(),
-        timestamp: fb.serverTimestamp()
-    });
-});
+    const submitBtn = chatForm.querySelector('.send-btn');
+    if (submitBtn) submitBtn.disabled = true;
+    emojiPicker.classList.add('hidden');
 
-window.sendImage = function(event) {
-    const file = event.target.files[0];
-    if (!file || !currentUser || !firebaseReady) return;
-
-    const reader = new FileReader();
-    reader.onload = async function(e) {
+    try {
         await fb.push(fb.ref(db, `messages/${activeRoomId}`), {
-            image: e.target.result,
+            text: text,
+            senderUid: currentUser.uid,
             senderKey: currentUser.key,
             senderName: currentUser.username,
             time: getCurrentTime(),
             timestamp: fb.serverTimestamp()
         });
-    };
-    reader.readAsDataURL(file);
+        messageInput.value = '';
+    } catch (err) {
+        console.error(err);
+        showChatNotice(
+            isPermissionDeniedError(err)
+                ? 'ارسال پیام مجاز نیست. Rules دیتابیس فایربیس را بررسی کنید.'
+                : 'ارسال پیام ناموفق بود! اتصال اینترنت را بررسی کنید و دوباره بفرستید.'
+        );
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+        messageInput.focus();
+    }
+});
+
+function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => resolve(e.target.result);
+        reader.onerror = () => reject(new Error('FILE_READ_ERROR'));
+        reader.readAsDataURL(file);
+    });
+}
+
+function loadImageElement(src) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('IMAGE_LOAD_ERROR'));
+        img.src = src;
+    });
+}
+
+function canvasToJpegDataUrl(img, maxSide, quality) {
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+    const width = Math.max(1, Math.round(img.naturalWidth * scale));
+    const height = Math.max(1, Math.round(img.naturalHeight * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, width, height);
+    return canvas.toDataURL('image/jpeg', quality);
+}
+
+async function compressImageForChat(file) {
+    const rawDataUrl = await readFileAsDataUrl(file);
+    const img = await loadImageElement(rawDataUrl);
+
+    let compressed = canvasToJpegDataUrl(img, 1024, 0.75);
+    if (compressed.length > MAX_IMAGE_DATA_URL_LENGTH) {
+        compressed = canvasToJpegDataUrl(img, 800, 0.58);
+    }
+    if (compressed.length > MAX_IMAGE_DATA_URL_LENGTH) {
+        compressed = canvasToJpegDataUrl(img, 640, 0.45);
+    }
+    if (compressed.length > MAX_IMAGE_DATA_URL_LENGTH) {
+        throw new Error('IMAGE_TOO_LARGE');
+    }
+
+    return compressed;
+}
+
+window.sendImage = async function (event) {
+    const file = event.target.files?.[0];
     event.target.value = '';
+    if (!file || !currentUser || !firebaseReady) return;
+
+    if (!file.type.startsWith('image/')) {
+        showChatNotice('فقط فایل‌های تصویری مجاز هستند.');
+        return;
+    }
+
+    if (file.size > MAX_RAW_IMAGE_BYTES) {
+        showChatNotice('حجم فایل انتخاب‌شده خیلی زیاد است (حداکثر ۱۵ مگابایت).');
+        return;
+    }
+
+    try {
+        const compressedDataUrl = await compressImageForChat(file);
+        await fb.push(fb.ref(db, `messages/${activeRoomId}`), {
+            image: compressedDataUrl,
+            senderUid: currentUser.uid,
+            senderKey: currentUser.key,
+            senderName: currentUser.username,
+            time: getCurrentTime(),
+            timestamp: fb.serverTimestamp()
+        });
+    } catch (err) {
+        console.error(err);
+        if (err?.message === 'IMAGE_TOO_LARGE') {
+            showChatNotice('تصویر حتی پس از فشرده‌سازی هنوز بزرگ است. عکس سبک‌تری انتخاب کنید.');
+        } else if (isPermissionDeniedError(err)) {
+            showChatNotice('ارسال تصویر مجاز نیست. Rules دیتابیس فایربیس را بررسی کنید.');
+        } else {
+            showChatNotice('خطا در پردازش یا ارسال تصویر.');
+        }
+    }
 };
 
-window.toggleEmojiPicker = function() {
-    document.getElementById('emoji-picker').classList.toggle('hidden');
+window.toggleEmojiPicker = function () {
+    emojiPicker.classList.toggle('hidden');
 };
 
-window.insertEmoji = function(emoji) {
+window.insertEmoji = function (emoji) {
     messageInput.value += emoji;
     messageInput.focus();
 };
 
-window.openNewChatModal = function() {
+window.openNewChatModal = function () {
     document.getElementById('new-chat-modal').classList.remove('hidden');
     document.getElementById('modal-error').classList.add('hidden');
     document.getElementById('new-contact-input').focus();
 };
 
-window.closeNewChatModal = function() {
+window.closeNewChatModal = function () {
     document.getElementById('new-chat-modal').classList.add('hidden');
     document.getElementById('new-contact-input').value = '';
 };
 
-window.findAndStartChat = function() {
-    const raw = document.getElementById('new-contact-input').value.trim().replace(/^@/, '');
+window.findAndStartChat = function () {
+    if (!currentUser) return;
+    const raw = normalizeUsername(document.getElementById('new-contact-input').value);
     const targetKey = raw.toLowerCase();
     const modalError = document.getElementById('modal-error');
 
     if (!targetKey) return;
-    if (targetKey === currentUser.key) {
-        modalError.innerText = "نمی‌توانید با نام کاربری خودتان چت کنید!";
+    if (!USERNAME_REGEX.test(raw)) {
+        modalError.textContent = 'نام کاربری نامعتبر است (۳ تا ۲۰ کاراکتر انگلیسی، عدد یا _).';
         modalError.classList.remove('hidden');
         return;
     }
 
-    if (allUsersMap[targetKey]) {
+    if (targetKey === currentUser.key) {
+        modalError.textContent = 'نمی‌توانید با نام کاربری خودتان چت کنید!';
+        modalError.classList.remove('hidden');
+        return;
+    }
+
+    const targetUser = allUsersMap[targetKey];
+    if (targetUser && targetUser.uid) {
         closeNewChatModal();
-        const roomId = getPrivateRoomId(currentUser.key, targetKey);
-        selectRoom(roomId, allUsersMap[targetKey], true);
+        const roomId = getPrivateRoomId(currentUser.uid, targetUser.uid);
+        selectRoom(roomId, targetUser, true);
     } else {
-        modalError.innerText = `کاربری با نام @${raw} هنوز ثبت‌نام نکرده است.`;
+        modalError.textContent = `کاربری با نام @${raw} هنوز ثبت‌نام نکرده است.`;
         modalError.classList.remove('hidden');
     }
 };
+
+document.addEventListener('click', (event) => {
+    if (emojiPicker.classList.contains('hidden')) return;
+    const clickedInsidePicker = emojiPicker.contains(event.target);
+    const clickedToggleBtn = event.target.closest('button[onclick="toggleEmojiPicker()"]');
+    if (!clickedInsidePicker && !clickedToggleBtn) {
+        emojiPicker.classList.add('hidden');
+    }
+});
+
+document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    const modal = document.getElementById('new-chat-modal');
+    if (!modal.classList.contains('hidden')) {
+        closeNewChatModal();
+    }
+    if (!emojiPicker.classList.contains('hidden')) {
+        emojiPicker.classList.add('hidden');
+    }
+});
