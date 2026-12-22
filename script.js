@@ -16,6 +16,7 @@ const MAX_MESSAGE_LENGTH = 4000;
 const MESSAGES_PAGE_SIZE = 100;
 const MAX_RAW_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_IMAGE_DATA_URL_LENGTH = 750000;
+const SEARCH_DEBOUNCE_MS = 400;
 
 const authScreen = document.getElementById('auth-screen');
 const chatScreen = document.getElementById('chat-screen');
@@ -30,6 +31,7 @@ const chatListEl = document.getElementById('chat-list');
 const searchChatInput = document.getElementById('search-chat');
 const emojiPicker = document.getElementById('emoji-picker');
 const myStatusEl = document.querySelector('.my-profile .online-text');
+const sectionLabelEl = document.querySelector('.section-label');
 
 let db = null;
 let auth = null;
@@ -40,9 +42,18 @@ let firebaseReady = false;
 let currentUser = null;
 let activeRoomId = 'general';
 let activeTargetUser = null;
-let allUsersMap = {};
 
-let unsubscribeUsers = null;
+// فقط مخاطبین ذخیره‌شده خود کاربر + وضعیت آنلاین همان مخاطبین
+let contactsMap = {};
+let contactProfilesMap = {};
+const contactStatusUnsubs = new Map();
+
+// وضعیت جستجوی دقیق یوزرنیم در سرور
+let remoteSearchState = { query: '', status: 'idle', user: null };
+let searchDebounceTimer = null;
+let searchRequestToken = 0;
+
+let unsubscribeContacts = null;
 let unsubscribeConnected = null;
 let unsubscribeMessages = null;
 let activeRoomToken = 0;
@@ -51,12 +62,9 @@ let authFlowActive = false;
 let enteringUid = null;
 let toastTimer = null;
 
-// پاک‌سازی نشست قدیمی (رمز عبور خام در نسخه قبلی)
 try {
     localStorage.removeItem('novaLiveSession');
-} catch (_) {
-    // نادیده گرفتن خطای دسترسی احتمالی به localStorage
-}
+} catch (_) {}
 
 function showAuthError(msg) {
     authErrorEl.textContent = msg;
@@ -154,27 +162,44 @@ function getAuthErrorMessage(err) {
     }
 }
 
+function clearContactStatusListeners() {
+    contactStatusUnsubs.forEach((unsub) => {
+        try {
+            unsub();
+        } catch (_) {}
+    });
+    contactStatusUnsubs.clear();
+    contactProfilesMap = {};
+}
+
 function cleanupListeners() {
     if (unsubscribeMessages) {
         unsubscribeMessages();
         unsubscribeMessages = null;
     }
-    if (unsubscribeUsers) {
-        unsubscribeUsers();
-        unsubscribeUsers = null;
+    if (unsubscribeContacts) {
+        unsubscribeContacts();
+        unsubscribeContacts = null;
     }
     if (unsubscribeConnected) {
         unsubscribeConnected();
         unsubscribeConnected = null;
     }
+    if (searchDebounceTimer) {
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = null;
+    }
+    clearContactStatusListeners();
     activeRoomToken += 1;
+    searchRequestToken += 1;
 }
 
 function resetToAuthScreen() {
     cleanupListeners();
     currentUser = null;
     enteringUid = null;
-    allUsersMap = {};
+    contactsMap = {};
+    remoteSearchState = { query: '', status: 'idle', user: null };
     activeRoomId = 'general';
     activeTargetUser = null;
 
@@ -346,12 +371,89 @@ registerForm.addEventListener('submit', async function (e) {
     }
 });
 
+// همگام‌سازی شنونده وضعیت آنلاین فقط برای مخاطبین خود کاربر
+function syncContactStatusListeners() {
+    const activeKeys = new Set(Object.keys(contactsMap));
+
+    // حذف شنونده مخاطبینی که دیگر در لیست نیستند
+    for (const [key, unsub] of contactStatusUnsubs.entries()) {
+        if (!activeKeys.has(key)) {
+            unsub();
+            contactStatusUnsubs.delete(key);
+            delete contactProfilesMap[key];
+        }
+    }
+
+    // اضافه کردن شنونده برای مخاطبین جدید
+    activeKeys.forEach((contactKey) => {
+        if (contactStatusUnsubs.has(contactKey)) return;
+
+        const unsub = fb.onValue(
+            fb.ref(db, `users/${contactKey}`),
+            (snap) => {
+                if (!currentUser) return;
+                if (snap.exists()) {
+                    contactProfilesMap[contactKey] = snap.val();
+                    renderUsersList(searchChatInput.value);
+                    updateActiveHeaderStatus();
+                }
+            },
+            () => {}
+        );
+        contactStatusUnsubs.set(contactKey, unsub);
+    });
+}
+
+async function saveContactForMe(targetUser) {
+    if (!currentUser || !targetUser || !targetUser.uid || !targetUser.key) return;
+    try {
+        await fb.set(fb.ref(db, `contacts/${currentUser.uid}/${targetUser.key}`), {
+            uid: targetUser.uid,
+            username: targetUser.username,
+            key: targetUser.key,
+            updatedAt: fb.serverTimestamp()
+        });
+    } catch (err) {
+        console.error(err);
+    }
+}
+
+async function syncPrivateChatContacts(targetUser) {
+    if (!currentUser || !targetUser || !targetUser.uid || !targetUser.key) return;
+    await Promise.allSettled([
+        fb.set(fb.ref(db, `contacts/${currentUser.uid}/${targetUser.key}`), {
+            uid: targetUser.uid,
+            username: targetUser.username,
+            key: targetUser.key,
+            updatedAt: fb.serverTimestamp()
+        }),
+        fb.set(fb.ref(db, `contacts/${targetUser.uid}/${currentUser.key}`), {
+            uid: currentUser.uid,
+            username: currentUser.username,
+            key: currentUser.key,
+            updatedAt: fb.serverTimestamp()
+        })
+    ]);
+}
+
+async function lookupUserByKey(userKey) {
+    const snap = await fb.get(fb.ref(db, `users/${userKey}`));
+    if (!snap.exists()) return null;
+    const data = snap.val();
+    if (!data || !data.uid || !data.key || !data.username) return null;
+    return data;
+}
+
 function enterApp() {
     cleanupListeners();
 
     authScreen.classList.add('hidden');
     chatScreen.classList.remove('hidden');
     chatScreen.classList.remove('mobile-chat-open');
+
+    if (sectionLabelEl) {
+        sectionLabelEl.textContent = 'گفتگوها و مخاطبین من';
+    }
 
     document.getElementById('my-username').textContent = `@${currentUser.username}`;
     document.getElementById('my-avatar').textContent = currentUser.username.charAt(0).toUpperCase();
@@ -373,17 +475,19 @@ function enterApp() {
         }
     });
 
-    unsubscribeUsers = fb.onValue(
-        fb.ref(db, 'users'),
+    // دریافت فقط مخاطبین خود کاربر (نه همه کاربران سایت)
+    unsubscribeContacts = fb.onValue(
+        fb.ref(db, `contacts/${currentUser.uid}`),
         (snapshot) => {
             if (!currentUser) return;
-            allUsersMap = snapshot.val() || {};
+            contactsMap = snapshot.val() || {};
+            syncContactStatusListeners();
             renderUsersList(searchChatInput.value);
             updateActiveHeaderStatus();
         },
         (err) => {
             console.error(err);
-            showChatNotice('خطا در دریافت لیست کاربران! دسترسی Rules دیتابیس را بررسی کنید.');
+            showChatNotice('خطا در دریافت لیست مخاطبین! Rules جدید دیتابیس را در کنسول Firebase ثبت کنید.');
         }
     );
 
@@ -398,11 +502,15 @@ window.logout = async function () {
         if (userToOffline && firebaseReady && auth?.currentUser) {
             const myStatusRef = fb.ref(db, `users/${userToOffline.key}/online`);
             const myLastSeenRef = fb.ref(db, `users/${userToOffline.key}/lastSeen`);
-            await Promise.allSettled([
-                fb.onDisconnect(myStatusRef).cancel(),
-                fb.onDisconnect(myLastSeenRef).cancel(),
-                fb.set(myStatusRef, false),
-                fb.set(myLastSeenRef, fb.serverTimestamp())
+            // حداکثر ۲ ثانیه منتظر سرور می‌ماند تا در قطعی اینترنت گیر نکند
+            await Promise.race([
+                Promise.allSettled([
+                    fb.onDisconnect(myStatusRef).cancel(),
+                    fb.onDisconnect(myLastSeenRef).cancel(),
+                    fb.set(myStatusRef, false),
+                    fb.set(myLastSeenRef, fb.serverTimestamp())
+                ]),
+                new Promise((resolve) => setTimeout(resolve, 2000))
             ]);
         }
         if (authMod && auth) {
@@ -427,11 +535,22 @@ function createAvatarElement(text) {
     return avatar;
 }
 
+function createSearchHintElement(text, isError = false) {
+    const hint = document.createElement('div');
+    hint.style.padding = '12px 14px';
+    hint.style.fontSize = '12px';
+    hint.style.textAlign = 'center';
+    hint.style.color = isError ? '#fca5a5' : '#64748b';
+    hint.style.lineHeight = '1.6';
+    hint.textContent = text;
+    return hint;
+}
+
 function renderUsersList(filterText = '') {
     if (!currentUser) return;
     chatListEl.textContent = '';
 
-    const normalizedFilter = filterText.trim().replace(/^@/, '').toLowerCase();
+    const normalizedFilter = normalizeUsername(filterText).toLowerCase();
 
     // گزینه ثابت گروه عمومی
     const generalItem = document.createElement('div');
@@ -456,21 +575,31 @@ function renderUsersList(filterText = '') {
     generalItem.append(createAvatarElement('#'), generalInfo);
     chatListEl.appendChild(generalItem);
 
-    // لیست کاربران آنلاین و آفلاین (آنلاین‌ها بالاتر)
-    const users = Object.values(allUsersMap)
-        .filter((user) => {
-            if (!user || !user.uid || !user.key || !user.username) return false;
-            if (user.uid === currentUser.uid) return false;
-            if (normalizedFilter && !user.username.toLowerCase().includes(normalizedFilter)) return false;
+    // فقط مخاطبین خود کاربر
+    const contacts = Object.values(contactsMap)
+        .filter((contact) => {
+            if (!contact || !contact.uid || !contact.key || !contact.username) return false;
+            if (contact.uid === currentUser.uid) return false;
+            if (normalizedFilter && !contact.username.toLowerCase().includes(normalizedFilter)) return false;
             return true;
         })
+        .map((contact) => {
+            const liveProfile = contactProfilesMap[contact.key];
+            return {
+                ...contact,
+                username: liveProfile?.username || contact.username,
+                online: liveProfile?.online === true,
+                updatedAt: typeof contact.updatedAt === 'number' ? contact.updatedAt : 0
+            };
+        })
         .sort((a, b) => {
-            const onlineDiff = Number(b.online === true) - Number(a.online === true);
+            if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt;
+            const onlineDiff = Number(b.online) - Number(a.online);
             if (onlineDiff !== 0) return onlineDiff;
             return a.username.localeCompare(b.username, 'en', { sensitivity: 'base' });
         });
 
-    users.forEach((user) => {
+    contacts.forEach((user) => {
         const roomId = getPrivateRoomId(currentUser.uid, user.uid);
         const isOnline = user.online === true;
 
@@ -504,15 +633,118 @@ function renderUsersList(filterText = '') {
         item.append(avatarWrapper, info);
         chatListEl.appendChild(item);
     });
+
+    // نتیجه جستجوی مستقیم یوزرنیم در سرور
+    if (normalizedFilter) {
+        const alreadyInContacts = Boolean(contactsMap[normalizedFilter]);
+
+        if (!alreadyInContacts && normalizedFilter !== currentUser.key) {
+            if (remoteSearchState.query === normalizedFilter && remoteSearchState.status === 'loading') {
+                chatListEl.appendChild(createSearchHintElement(`در حال جستجوی @${normalizedFilter}...`));
+            } else if (
+                remoteSearchState.query === normalizedFilter &&
+                remoteSearchState.status === 'found' &&
+                remoteSearchState.user
+            ) {
+                const foundUser = remoteSearchState.user;
+                const isOnline = foundUser.online === true;
+
+                const item = document.createElement('div');
+                item.className = 'chat-item';
+                item.style.borderColor = 'rgba(56, 189, 248, 0.45)';
+                item.style.background = 'rgba(56, 189, 248, 0.08)';
+                item.addEventListener('click', async () => {
+                    searchChatInput.value = '';
+                    remoteSearchState = { query: '', status: 'idle', user: null };
+                    await saveContactForMe(foundUser);
+                    const roomId = getPrivateRoomId(currentUser.uid, foundUser.uid);
+                    selectRoom(roomId, foundUser, true);
+                });
+
+                const avatarWrapper = document.createElement('div');
+                avatarWrapper.className = 'avatar-wrapper';
+                const dot = document.createElement('span');
+                dot.className = `status-dot ${isOnline ? 'online' : 'offline'}`;
+                avatarWrapper.append(createAvatarElement(foundUser.username.charAt(0).toUpperCase()), dot);
+
+                const info = document.createElement('div');
+                info.className = 'chat-item-info';
+
+                const top = document.createElement('div');
+                top.className = 'chat-item-top';
+                const nameEl = document.createElement('span');
+                nameEl.className = 'chat-item-name';
+                nameEl.setAttribute('dir', 'ltr');
+                nameEl.textContent = `@${foundUser.username}`;
+                top.appendChild(nameEl);
+
+                const preview = document.createElement('div');
+                preview.className = 'chat-item-preview';
+                preview.style.color = '#38bdf8';
+                preview.textContent = 'کاربر پیدا شد • برای شروع چت کلیک کنید';
+
+                info.append(top, preview);
+                item.append(avatarWrapper, info);
+                chatListEl.appendChild(item);
+            } else if (remoteSearchState.query === normalizedFilter && remoteSearchState.status === 'not_found') {
+                chatListEl.appendChild(createSearchHintElement(`کاربری با یوزرنیم @${normalizedFilter} پیدا نشد.`));
+            } else if (remoteSearchState.query === normalizedFilter && remoteSearchState.status === 'error') {
+                chatListEl.appendChild(createSearchHintElement('خطا در جستجوی کاربر. اتصال اینترنت را بررسی کنید.', true));
+            } else if (contacts.length === 0 && !USERNAME_REGEX.test(normalizedFilter)) {
+                chatListEl.appendChild(
+                    createSearchHintElement('برای پیدا کردن مخاطب جدید، یوزرنیم کامل انگلیسی (حداقل ۳ کاراکتر) را بنویسید.')
+                );
+            }
+        }
+    } else if (contacts.length === 0) {
+        chatListEl.appendChild(
+            createSearchHintElement('برای شروع چت خصوصی، یوزرنیم مخاطب را در کادر بالا جستجو کنید.')
+        );
+    }
 }
 
 window.filterUsers = function () {
+    const raw = normalizeUsername(searchChatInput.value);
+    const key = raw.toLowerCase();
+
+    if (searchDebounceTimer) {
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = null;
+    }
+
+    if (!key || !currentUser || !firebaseReady || key === currentUser.key || contactsMap[key] || !USERNAME_REGEX.test(raw)) {
+        searchRequestToken += 1;
+        remoteSearchState = { query: '', status: 'idle', user: null };
+        renderUsersList(searchChatInput.value);
+        return;
+    }
+
+    const token = ++searchRequestToken;
+    remoteSearchState = { query: key, status: 'loading', user: null };
     renderUsersList(searchChatInput.value);
+
+    searchDebounceTimer = setTimeout(async () => {
+        try {
+            const foundUser = await lookupUserByKey(key);
+            if (token !== searchRequestToken || !currentUser) return;
+
+            if (foundUser && foundUser.uid !== currentUser.uid) {
+                remoteSearchState = { query: key, status: 'found', user: foundUser };
+            } else {
+                remoteSearchState = { query: key, status: 'not_found', user: null };
+            }
+        } catch (err) {
+            if (token !== searchRequestToken) return;
+            console.error(err);
+            remoteSearchState = { query: key, status: 'error', user: null };
+        }
+        renderUsersList(searchChatInput.value);
+    }, SEARCH_DEBOUNCE_MS);
 };
 
 function updateActiveHeaderStatus() {
     if (!activeTargetUser) return;
-    const freshUser = allUsersMap[activeTargetUser.key];
+    const freshUser = contactProfilesMap[activeTargetUser.key];
     if (freshUser) {
         activeTargetUser = freshUser;
         const isOnline = freshUser.online === true;
@@ -623,7 +855,10 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
     } else {
         document.getElementById('active-chat-title').textContent = `@${targetUser.username}`;
         document.getElementById('active-chat-avatar').textContent = targetUser.username.charAt(0).toUpperCase();
-        updateActiveHeaderStatus();
+        const isOnline = (contactProfilesMap[targetUser.key]?.online ?? targetUser.online) === true;
+        const statusEl = document.getElementById('active-chat-status');
+        statusEl.textContent = isOnline ? '● آنلاین' : 'آفلاین';
+        statusEl.style.color = isOnline ? '#10b981' : '#94a3b8';
     }
 
     renderUsersList(searchChatInput.value);
@@ -720,6 +955,9 @@ chatForm.addEventListener('submit', async function (e) {
             time: getCurrentTime(),
             timestamp: fb.serverTimestamp()
         });
+        if (activeRoomId !== 'general' && activeTargetUser) {
+            syncPrivateChatContacts(activeTargetUser);
+        }
         messageInput.value = '';
     } catch (err) {
         console.error(err);
@@ -808,6 +1046,9 @@ window.sendImage = async function (event) {
             time: getCurrentTime(),
             timestamp: fb.serverTimestamp()
         });
+        if (activeRoomId !== 'general' && activeTargetUser) {
+            syncPrivateChatContacts(activeTargetUser);
+        }
     } catch (err) {
         console.error(err);
         if (err?.message === 'IMAGE_TOO_LARGE') {
@@ -840,8 +1081,8 @@ window.closeNewChatModal = function () {
     document.getElementById('new-contact-input').value = '';
 };
 
-window.findAndStartChat = function () {
-    if (!currentUser) return;
+window.findAndStartChat = async function () {
+    if (!currentUser || !firebaseReady) return;
     const raw = normalizeUsername(document.getElementById('new-contact-input').value);
     const targetKey = raw.toLowerCase();
     const modalError = document.getElementById('modal-error');
@@ -859,13 +1100,24 @@ window.findAndStartChat = function () {
         return;
     }
 
-    const targetUser = allUsersMap[targetKey];
-    if (targetUser && targetUser.uid) {
-        closeNewChatModal();
-        const roomId = getPrivateRoomId(currentUser.uid, targetUser.uid);
-        selectRoom(roomId, targetUser, true);
-    } else {
-        modalError.textContent = `کاربری با نام @${raw} هنوز ثبت‌نام نکرده است.`;
+    modalError.classList.add('hidden');
+
+    try {
+        const targetUser = await lookupUserByKey(targetKey);
+        if (targetUser && targetUser.uid) {
+            await saveContactForMe(targetUser);
+            closeNewChatModal();
+            const roomId = getPrivateRoomId(currentUser.uid, targetUser.uid);
+            selectRoom(roomId, targetUser, true);
+        } else {
+            modalError.textContent = `کاربری با نام @${raw} هنوز ثبت‌نام نکرده است.`;
+            modalError.classList.remove('hidden');
+        }
+    } catch (err) {
+        console.error(err);
+        modalError.textContent = isPermissionDeniedError(err)
+            ? 'دسترسی جستجو مسدود است. Rules جدید فایربیس را بررسی کنید.'
+            : 'خطا در جستجوی کاربر! اتصال اینترنت را بررسی کنید.';
         modalError.classList.remove('hidden');
     }
 };
