@@ -225,8 +225,27 @@ input[type="password"]:focus {
     transform: scale(0.98);
 }
 
+.danger-btn {
+    padding: 12px 16px;
+    border: none;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #ef4444, #dc2626);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 8px 20px -5px rgba(239, 68, 68, 0.55);
+    transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.danger-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    opacity: 0.95;
+}
+
 .primary-btn:disabled,
 .secondary-btn:disabled,
+.danger-btn:disabled,
 .send-btn:disabled,
 .icon-btn:disabled {
     opacity: 0.55;
@@ -609,6 +628,12 @@ input[type="password"]:focus {
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     will-change: transform, opacity;
+    transition: box-shadow 0.2s ease;
+}
+
+.message.editing-active {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
 }
 
 .sent {
@@ -696,12 +721,105 @@ input[type="password"]:focus {
 
 .msg-footer {
     display: flex;
-    justify-content: flex-end;
+    justify-content: space-between;
     align-items: center;
-    gap: 4px;
-    margin-top: 4px;
+    gap: 10px;
+    margin-top: 6px;
+    font-size: 10px;
+    opacity: 0.85;
+}
+
+.msg-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-right: auto;
+}
+
+.msg-edited {
     font-size: 10px;
     opacity: 0.8;
+    font-style: italic;
+}
+
+.msg-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    opacity: 0.45;
+    transition: opacity 0.18s ease;
+}
+
+.message:hover .msg-actions,
+.message:focus-within .msg-actions {
+    opacity: 1;
+}
+
+.msg-action-btn {
+    width: 24px;
+    height: 24px;
+    border: none;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.msg-action-btn:hover {
+    background: rgba(255, 255, 255, 0.28);
+    transform: scale(1.06);
+}
+
+.msg-action-btn.delete:hover {
+    background: rgba(239, 68, 68, 0.85);
+}
+
+/* نوار حالت ویرایش بالای کادر تایپ */
+.edit-banner {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 16px;
+    background: rgba(14, 165, 233, 0.12);
+    border-top: 1px solid rgba(56, 189, 248, 0.32);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+.edit-banner-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border-right: 3px solid #38bdf8;
+    padding-right: 10px;
+}
+
+.edit-banner-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #38bdf8;
+}
+
+.edit-banner-preview {
+    font-size: 12.5px;
+    color: #cbd5e1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.edit-cancel-btn {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    border-radius: 10px;
 }
 
 .emoji-picker {
@@ -790,7 +908,7 @@ input[type="password"]:focus {
     transform: scale(0.95);
 }
 
-/* مودال مخاطب جدید */
+/* مودال‌ها */
 .modal-overlay {
     position: fixed;
     inset: 0;
@@ -974,6 +1092,10 @@ input[type="password"]:focus {
         -webkit-backdrop-filter: none;
     }
 
+    .msg-actions {
+        opacity: 0.85;
+    }
+
     .message img {
         max-height: 280px;
     }
@@ -1001,4 +1123,159 @@ input[type="password"]:focus {
     .chat-messages {
         scroll-behavior: auto;
     }
+}
+
+/* استایل عکس و رنگ‌های پروفایل */
+.avatar {
+    overflow: hidden;
+}
+
+.avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.avatar-c-default { background: linear-gradient(135deg, #0284c7, #7c3aed); }
+.avatar-c-emerald { background: linear-gradient(135deg, #059669, #10b981); }
+.avatar-c-sunset  { background: linear-gradient(135deg, #f97316, #ec4899); }
+.avatar-c-rose    { background: linear-gradient(135deg, #e11d48, #9333ea); }
+.avatar-c-gold    { background: linear-gradient(135deg, #d97706, #eab308); }
+.avatar-c-cyan    { background: linear-gradient(135deg, #06b6d4, #2563eb); }
+
+.my-profile.clickable,
+.active-chat-info.clickable {
+    cursor: pointer;
+    padding: 4px 6px;
+    margin: -4px -6px;
+    border-radius: 14px;
+    transition: background-color 0.2s ease;
+}
+
+.my-profile.clickable:hover,
+.active-chat-info.clickable:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+/* پنجره ویرایش و نمایش پروفایل */
+.profile-modal-box {
+    max-width: 390px;
+    max-height: 90dvh;
+    overflow-y: auto;
+}
+
+.profile-avatar-editor {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.profile-avatar-large {
+    width: 88px;
+    height: 88px;
+    min-width: 88px;
+    font-size: 32px;
+    margin: 0 auto;
+    border: 2px solid rgba(255, 255, 255, 0.16);
+}
+
+.profile-avatar-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+}
+
+.profile-upload-btn {
+    padding: 8px 14px;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#remove-avatar-btn {
+    padding: 8px 14px;
+    font-size: 13px;
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.35);
+}
+
+.color-swatches-wrapper {
+    margin-bottom: 16px;
+    text-align: center;
+}
+
+.field-label {
+    display: block;
+    font-size: 12px;
+    color: #94a3b8;
+    margin-bottom: 6px;
+    text-align: right;
+}
+
+.color-swatches-wrapper .field-label {
+    text-align: center;
+    margin-bottom: 8px;
+}
+
+.color-swatches {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+}
+
+.color-swatch {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.color-swatch:hover {
+    transform: scale(1.12);
+}
+
+.color-swatch.selected {
+    border-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.45);
+    transform: scale(1.12);
+}
+
+.profile-field {
+    margin-bottom: 12px;
+    text-align: right;
+}
+
+.profile-field input {
+    padding: 11px 14px;
+    font-size: 14px;
+}
+
+.view-profile-username {
+    font-size: 13px;
+    color: #38bdf8;
+    margin-top: 2px;
+}
+
+.view-profile-status {
+    font-size: 12px;
+    color: #94a3b8;
+    margin-top: 6px;
+}
+
+.view-profile-bio {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: rgba(2, 3, 7, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 13px;
+    line-height: 1.7;
+    color: #cbd5e1;
+    word-wrap: break-word;
 }

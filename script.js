@@ -12,11 +12,13 @@ const firebaseConfig = {
 const SYNTHETIC_EMAIL_DOMAIN = 'users.novachat.app';
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
 const URL_REGEX = /(https?:\/\/[^\s<>]+)/gi;
+const AVATAR_COLOR_KEYS = ['default', 'emerald', 'sunset', 'rose', 'gold', 'cyan'];
 const MIN_PASSWORD_LENGTH = 6;
 const MAX_MESSAGE_LENGTH = 4000;
 const MESSAGES_PAGE_SIZE = 100;
 const MAX_RAW_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_IMAGE_DATA_URL_LENGTH = 750000;
+const MAX_AVATAR_DATA_URL_LENGTH = 100000;
 const SEARCH_DEBOUNCE_MS = 400;
 
 const authScreen = document.getElementById('auth-screen');
@@ -33,8 +35,18 @@ const searchChatInput = document.getElementById('search-chat');
 const emojiPicker = document.getElementById('emoji-picker');
 const myStatusEl = document.querySelector('.my-profile .online-text');
 const sectionLabelEl = document.querySelector('.section-label');
+const activeChatInfoEl = document.getElementById('active-chat-info');
 const lightboxEl = document.getElementById('image-lightbox');
 const lightboxImgEl = document.getElementById('lightbox-img');
+const editBannerEl = document.getElementById('edit-banner');
+const editBannerPreviewEl = document.getElementById('edit-banner-preview');
+const sendBtnEl = document.getElementById('send-btn');
+const sendIconEl = document.getElementById('send-icon');
+const saveEditIconEl = document.getElementById('save-edit-icon');
+const deleteModalEl = document.getElementById('delete-msg-modal');
+const confirmDeleteBtnEl = document.getElementById('confirm-delete-btn');
+const profileModalEl = document.getElementById('profile-modal');
+const viewProfileModalEl = document.getElementById('view-profile-modal');
 
 let db = null;
 let auth = null;
@@ -46,20 +58,28 @@ let currentUser = null;
 let activeRoomId = 'general';
 let activeTargetUser = null;
 
-// فقط مخاطبین ذخیره‌شده خود کاربر + وضعیت آنلاین همان مخاطبین
 let contactsMap = {};
 let contactProfilesMap = {};
 const contactStatusUnsubs = new Map();
 
-// وضعیت جستجوی دقیق یوزرنیم در سرور
 let remoteSearchState = { query: '', status: 'idle', user: null };
 let searchDebounceTimer = null;
 let searchRequestToken = 0;
 
 let unsubscribeContacts = null;
 let unsubscribeConnected = null;
-let unsubscribeMessages = null;
+let unsubscribeMyProfile = null;
+let messageUnsubs = [];
 let activeRoomToken = 0;
+
+const messageElements = new Map();
+const messagesData = new Map();
+let editingMessageId = null;
+let pendingDeleteMsgId = null;
+
+// پیش‌نویس ویرایش پروفایل
+let draftAvatarDataUrl = null;
+let draftAvatarColor = 'default';
 
 let authFlowActive = false;
 let enteringUid = null;
@@ -113,6 +133,258 @@ function hideChatNotice() {
     }
 }
 
+function getSafeAvatarColor(colorKey) {
+    return AVATAR_COLOR_KEYS.includes(colorKey) ? colorKey : 'default';
+}
+
+function getUserDisplayLabel(user) {
+    if (!user) return '';
+    const customName = typeof user.displayName === 'string' ? user.displayName.trim() : '';
+    return customName || `@${user.username}`;
+}
+
+function getAvatarInitial(user) {
+    const customName = typeof user?.displayName === 'string' ? user.displayName.trim() : '';
+    const source = customName || user?.username || 'U';
+    return source.charAt(0).toUpperCase();
+}
+
+function applyAvatarToElement(el, user, fallbackText = '#') {
+    if (!el) return;
+    AVATAR_COLOR_KEYS.forEach((key) => el.classList.remove(`avatar-c-${key}`));
+    el.textContent = '';
+
+    if (!user) {
+        el.classList.add('avatar-c-default');
+        el.textContent = fallbackText;
+        return;
+    }
+
+    el.classList.add(`avatar-c-${getSafeAvatarColor(user.avatarColor)}`);
+
+    if (isValidImageDataUrl(user.avatar)) {
+        const img = document.createElement('img');
+        img.src = user.avatar;
+        img.alt = getUserDisplayLabel(user);
+        img.decoding = 'async';
+        el.appendChild(img);
+    } else {
+        el.textContent = getAvatarInitial(user);
+    }
+}
+
+function renderMyProfileHeader() {
+    if (!currentUser) return;
+    const nameEl = document.getElementById('my-username');
+    const avatarEl = document.getElementById('my-avatar');
+    const customName = typeof currentUser.displayName === 'string' ? currentUser.displayName.trim() : '';
+
+    if (customName) {
+        nameEl.textContent = customName;
+        nameEl.setAttribute('dir', 'auto');
+    } else {
+        nameEl.textContent = `@${currentUser.username}`;
+        nameEl.setAttribute('dir', 'ltr');
+    }
+
+    applyAvatarToElement(avatarEl, currentUser);
+}
+
+function updateProfilePreviewUI() {
+    const previewEl = document.getElementById('profile-preview-avatar');
+    const removeBtn = document.getElementById('remove-avatar-btn');
+    const nameInput = document.getElementById('profile-displayname-input');
+    const draftName = nameInput ? nameInput.value.trim() : '';
+
+    applyAvatarToElement(previewEl, {
+        username: currentUser?.username || 'U',
+        displayName: draftName,
+        avatar: draftAvatarDataUrl,
+        avatarColor: draftAvatarColor
+    });
+
+    if (removeBtn) {
+        removeBtn.classList.toggle('hidden', !isValidImageDataUrl(draftAvatarDataUrl));
+    }
+
+    document.querySelectorAll('#avatar-color-swatches .color-swatch').forEach((btn) => {
+        btn.classList.toggle('selected', btn.dataset.color === draftAvatarColor);
+    });
+}
+
+window.openProfileModal = function () {
+    if (!currentUser || !profileModalEl) return;
+
+    draftAvatarDataUrl = isValidImageDataUrl(currentUser.avatar) ? currentUser.avatar : null;
+    draftAvatarColor = getSafeAvatarColor(currentUser.avatarColor);
+
+    document.getElementById('profile-modal-username').textContent = `@${currentUser.username}`;
+    document.getElementById('profile-displayname-input').value = currentUser.displayName || '';
+    document.getElementById('profile-bio-input').value = currentUser.bio || '';
+    document.getElementById('profile-error').classList.add('hidden');
+
+    updateProfilePreviewUI();
+    profileModalEl.classList.remove('hidden');
+};
+
+window.closeProfileModal = function () {
+    if (profileModalEl) profileModalEl.classList.add('hidden');
+};
+
+window.selectAvatarColor = function (colorKey) {
+    draftAvatarColor = getSafeAvatarColor(colorKey);
+    updateProfilePreviewUI();
+};
+
+window.removeDraftAvatar = function () {
+    draftAvatarDataUrl = null;
+    updateProfilePreviewUI();
+};
+
+function canvasToSquareAvatar(img, size, quality) {
+    const minSide = Math.min(img.naturalWidth, img.naturalHeight);
+    const sx = Math.floor((img.naturalWidth - minSide) / 2);
+    const sy = Math.floor((img.naturalHeight - minSide) / 2);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+    return canvas.toDataURL('image/jpeg', quality);
+}
+
+window.handleAvatarUpload = async function (event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const errEl = document.getElementById('profile-error');
+    errEl.classList.add('hidden');
+
+    if (!file.type.startsWith('image/')) {
+        errEl.textContent = 'فقط فایل‌های تصویری مجاز هستند.';
+        errEl.classList.remove('hidden');
+        return;
+    }
+
+    if (file.size > MAX_RAW_IMAGE_BYTES) {
+        errEl.textContent = 'حجم فایل انتخاب‌شده خیلی زیاد است.';
+        errEl.classList.remove('hidden');
+        return;
+    }
+
+    try {
+        const rawUrl = await readFileAsDataUrl(file);
+        const img = await loadImageElement(rawUrl);
+
+        let dataUrl = canvasToSquareAvatar(img, 200, 0.78);
+        if (dataUrl.length > MAX_AVATAR_DATA_URL_LENGTH) {
+            dataUrl = canvasToSquareAvatar(img, 160, 0.62);
+        }
+        if (dataUrl.length > MAX_AVATAR_DATA_URL_LENGTH) {
+            dataUrl = canvasToSquareAvatar(img, 128, 0.5);
+        }
+        if (dataUrl.length > MAX_AVATAR_DATA_URL_LENGTH) {
+            throw new Error('AVATAR_TOO_LARGE');
+        }
+
+        draftAvatarDataUrl = dataUrl;
+        updateProfilePreviewUI();
+    } catch (err) {
+        console.error(err);
+        errEl.textContent = 'خطا در پردازش عکس پروفایل. تصویر دیگری امتحان کنید.';
+        errEl.classList.remove('hidden');
+    }
+};
+
+window.saveProfile = async function (event) {
+    event.preventDefault();
+    if (!currentUser || !firebaseReady) return;
+
+    const displayName = document.getElementById('profile-displayname-input').value.trim();
+    const bio = document.getElementById('profile-bio-input').value.trim();
+    const errEl = document.getElementById('profile-error');
+    const saveBtn = document.getElementById('save-profile-btn');
+
+    if (displayName.length > 30) {
+        errEl.textContent = 'نام نمایشی حداکثر ۳۰ کاراکتر می‌تواند باشد.';
+        errEl.classList.remove('hidden');
+        return;
+    }
+    if (bio.length > 80) {
+        errEl.textContent = 'بیوگرافی حداکثر ۸۰ کاراکتر می‌تواند باشد.';
+        errEl.classList.remove('hidden');
+        return;
+    }
+
+    errEl.classList.add('hidden');
+    if (saveBtn) saveBtn.disabled = true;
+
+    try {
+        const updates = {
+            displayName: displayName || null,
+            bio: bio || null,
+            avatarColor: draftAvatarColor,
+            avatar: isValidImageDataUrl(draftAvatarDataUrl) ? draftAvatarDataUrl : null
+        };
+
+        await fb.update(fb.ref(db, `users/${currentUser.key}`), updates);
+
+        currentUser = {
+            ...currentUser,
+            displayName: displayName || '',
+            bio: bio || '',
+            avatarColor: draftAvatarColor,
+            avatar: isValidImageDataUrl(draftAvatarDataUrl) ? draftAvatarDataUrl : ''
+        };
+
+        renderMyProfileHeader();
+        closeProfileModal();
+        showChatNotice('پروفایل شما با موفقیت ذخیره شد.', true, 2800);
+    } catch (err) {
+        console.error(err);
+        errEl.textContent = isPermissionDeniedError(err)
+            ? 'ذخیره پروفایل مجاز نیست. Rules جدید فایربیس را ثبت کنید.'
+            : 'خطا در ذخیره پروفایل! اتصال اینترنت را بررسی کنید.';
+        errEl.classList.remove('hidden');
+    } finally {
+        if (saveBtn) saveBtn.disabled = false;
+    }
+};
+
+window.openTargetProfileModal = function () {
+    if (!viewProfileModalEl || activeRoomId === 'general' || !activeTargetUser) return;
+
+    const user = contactProfilesMap[activeTargetUser.key] || activeTargetUser;
+    const isOnline = user.online === true;
+
+    const avatarEl = document.getElementById('view-profile-avatar');
+    const nameEl = document.getElementById('view-profile-name');
+    const usernameEl = document.getElementById('view-profile-username');
+    const statusEl = document.getElementById('view-profile-status');
+    const bioEl = document.getElementById('view-profile-bio');
+
+    applyAvatarToElement(avatarEl, user);
+    avatarEl.onclick = isValidImageDataUrl(user.avatar) ? () => openImageLightbox(user.avatar) : null;
+    avatarEl.style.cursor = isValidImageDataUrl(user.avatar) ? 'zoom-in' : 'default';
+
+    nameEl.textContent = getUserDisplayLabel(user);
+    usernameEl.textContent = `@${user.username}`;
+    statusEl.textContent = isOnline ? '● آنلاین' : formatLastSeen(user.lastSeen);
+    statusEl.style.color = isOnline ? '#10b981' : '#94a3b8';
+
+    const bioText = typeof user.bio === 'string' ? user.bio.trim() : '';
+    bioEl.textContent = bioText || 'بیوگرافی ثبت نشده است.';
+    bioEl.style.opacity = bioText ? '1' : '0.6';
+
+    viewProfileModalEl.classList.remove('hidden');
+};
+
+window.closeViewProfileModal = function () {
+    if (viewProfileModalEl) viewProfileModalEl.classList.add('hidden');
+};
+
 window.togglePasswordVisibility = function () {
     const passwordInput = document.getElementById('password-input');
     const eyeOpen = document.getElementById('eye-open-icon');
@@ -139,6 +411,85 @@ window.closeImageLightbox = function () {
     if (!lightboxEl || !lightboxImgEl) return;
     lightboxEl.classList.add('hidden');
     lightboxImgEl.src = '';
+};
+
+function startEditMessage(msgId) {
+    const msg = messagesData.get(msgId);
+    if (!msg || !currentUser || msg.senderUid !== currentUser.uid || typeof msg.text !== 'string') return;
+
+    if (editingMessageId && messageElements.has(editingMessageId)) {
+        messageElements.get(editingMessageId).classList.remove('editing-active');
+    }
+
+    editingMessageId = msgId;
+    const msgEl = messageElements.get(msgId);
+    if (msgEl) msgEl.classList.add('editing-active');
+
+    if (editBannerPreviewEl) editBannerPreviewEl.textContent = msg.text;
+    if (editBannerEl) editBannerEl.classList.remove('hidden');
+    if (sendIconEl) sendIconEl.classList.add('hidden');
+    if (saveEditIconEl) saveEditIconEl.classList.remove('hidden');
+    if (sendBtnEl) sendBtnEl.title = 'ذخیره ویرایش';
+
+    messageInput.value = msg.text;
+    messageInput.focus();
+    messageInput.setSelectionRange(messageInput.value.length, messageInput.value.length);
+}
+
+window.cancelEditMessage = function () {
+    if (editingMessageId && messageElements.has(editingMessageId)) {
+        messageElements.get(editingMessageId).classList.remove('editing-active');
+    }
+    editingMessageId = null;
+
+    if (editBannerEl) editBannerEl.classList.add('hidden');
+    if (editBannerPreviewEl) editBannerPreviewEl.textContent = '';
+    if (sendIconEl) sendIconEl.classList.remove('hidden');
+    if (saveEditIconEl) saveEditIconEl.classList.add('hidden');
+    if (sendBtnEl) sendBtnEl.title = 'ارسال';
+
+    messageInput.value = '';
+};
+
+function openDeleteModal(msgId) {
+    const msg = messagesData.get(msgId);
+    if (!msg || !currentUser || msg.senderUid !== currentUser.uid) return;
+    pendingDeleteMsgId = msgId;
+    if (deleteModalEl) deleteModalEl.classList.remove('hidden');
+}
+
+window.closeDeleteModal = function () {
+    pendingDeleteMsgId = null;
+    if (deleteModalEl) deleteModalEl.classList.add('hidden');
+};
+
+window.confirmDeleteMessage = async function () {
+    const msgId = pendingDeleteMsgId;
+    if (!msgId || !currentUser || !firebaseReady) {
+        closeDeleteModal();
+        return;
+    }
+
+    const roomAtDelete = activeRoomId;
+    if (confirmDeleteBtnEl) confirmDeleteBtnEl.disabled = true;
+
+    try {
+        await fb.remove(fb.ref(db, `messages/${roomAtDelete}/${msgId}`));
+        if (editingMessageId === msgId) {
+            cancelEditMessage();
+        }
+        closeDeleteModal();
+    } catch (err) {
+        console.error(err);
+        closeDeleteModal();
+        showChatNotice(
+            isPermissionDeniedError(err)
+                ? 'حذف پیام مجاز نیست. Rules جدید فایربیس را بررسی کنید.'
+                : 'خطا در حذف پیام! اتصال اینترنت را بررسی کنید.'
+        );
+    } finally {
+        if (confirmDeleteBtnEl) confirmDeleteBtnEl.disabled = false;
+    }
 };
 
 function normalizeUsername(raw) {
@@ -254,11 +605,19 @@ function clearContactStatusListeners() {
     contactProfilesMap = {};
 }
 
+function clearMessageListeners() {
+    messageUnsubs.forEach((unsub) => {
+        try {
+            unsub();
+        } catch (_) {}
+    });
+    messageUnsubs = [];
+    messageElements.clear();
+    messagesData.clear();
+}
+
 function cleanupListeners() {
-    if (unsubscribeMessages) {
-        unsubscribeMessages();
-        unsubscribeMessages = null;
-    }
+    clearMessageListeners();
     if (unsubscribeContacts) {
         unsubscribeContacts();
         unsubscribeContacts = null;
@@ -266,6 +625,10 @@ function cleanupListeners() {
     if (unsubscribeConnected) {
         unsubscribeConnected();
         unsubscribeConnected = null;
+    }
+    if (unsubscribeMyProfile) {
+        unsubscribeMyProfile();
+        unsubscribeMyProfile = null;
     }
     if (searchDebounceTimer) {
         clearTimeout(searchDebounceTimer);
@@ -277,6 +640,10 @@ function cleanupListeners() {
 }
 
 function resetToAuthScreen() {
+    cancelEditMessage();
+    closeDeleteModal();
+    closeProfileModal();
+    closeViewProfileModal();
     cleanupListeners();
     closeImageLightbox();
     hideChatNotice();
@@ -455,7 +822,6 @@ registerForm.addEventListener('submit', async function (e) {
     }
 });
 
-// همگام‌سازی شنونده وضعیت آنلاین فقط برای مخاطبین خود کاربر
 function syncContactStatusListeners() {
     const activeKeys = new Set(Object.keys(contactsMap));
 
@@ -537,8 +903,7 @@ function enterApp() {
         sectionLabelEl.textContent = 'گفتگوها و مخاطبین من';
     }
 
-    document.getElementById('my-username').textContent = `@${currentUser.username}`;
-    document.getElementById('my-avatar').textContent = currentUser.username.charAt(0).toUpperCase();
+    renderMyProfileHeader();
     setMyConnectionIndicator(false);
 
     const myStatusRef = fb.ref(db, `users/${currentUser.key}/online`);
@@ -556,6 +921,19 @@ function enterApp() {
             fb.set(myLastSeenRef, fb.serverTimestamp()).catch(() => {});
         }
     });
+
+    unsubscribeMyProfile = fb.onValue(
+        fb.ref(db, `users/${currentUser.key}`),
+        (snap) => {
+            if (!currentUser || !snap.exists()) return;
+            const fresh = snap.val();
+            if (fresh && fresh.uid === currentUser.uid) {
+                currentUser = fresh;
+                renderMyProfileHeader();
+            }
+        },
+        () => {}
+    );
 
     unsubscribeContacts = fb.onValue(
         fb.ref(db, `contacts/${currentUser.uid}`),
@@ -577,6 +955,10 @@ function enterApp() {
 
 window.logout = async function () {
     const userToOffline = currentUser;
+    cancelEditMessage();
+    closeDeleteModal();
+    closeProfileModal();
+    closeViewProfileModal();
     cleanupListeners();
 
     try {
@@ -608,10 +990,10 @@ window.backToChatList = function () {
     chatScreen.classList.remove('mobile-chat-open');
 };
 
-function createAvatarElement(text) {
+function createAvatarElement(user, fallbackText = '#') {
     const avatar = document.createElement('div');
     avatar.className = 'avatar';
-    avatar.textContent = text;
+    applyAvatarToElement(avatar, user, fallbackText);
     return avatar;
 }
 
@@ -632,7 +1014,6 @@ function renderUsersList(filterText = '') {
 
     const normalizedFilter = normalizeUsername(filterText).toLowerCase();
 
-    // گزینه ثابت گروه عمومی
     const generalItem = document.createElement('div');
     generalItem.className = `chat-item ${activeRoomId === 'general' ? 'active' : ''}`;
     generalItem.addEventListener('click', () => selectRoom('general', null, true));
@@ -652,15 +1033,16 @@ function renderUsersList(filterText = '') {
     generalPreview.textContent = 'چت همگانی تمام کاربران';
 
     generalInfo.append(generalTop, generalPreview);
-    generalItem.append(createAvatarElement('#'), generalInfo);
+    generalItem.append(createAvatarElement(null, '#'), generalInfo);
     chatListEl.appendChild(generalItem);
 
-    // فقط مخاطبین خود کاربر
     const contacts = Object.values(contactsMap)
         .filter((contact) => {
             if (!contact || !contact.uid || !contact.key || !contact.username) return false;
             if (contact.uid === currentUser.uid) return false;
-            if (normalizedFilter && !contact.username.toLowerCase().includes(normalizedFilter)) return false;
+            const liveProfile = contactProfilesMap[contact.key];
+            const searchable = `${contact.username} ${liveProfile?.displayName || ''}`.toLowerCase();
+            if (normalizedFilter && !searchable.includes(normalizedFilter)) return false;
             return true;
         })
         .map((contact) => {
@@ -668,6 +1050,10 @@ function renderUsersList(filterText = '') {
             return {
                 ...contact,
                 username: liveProfile?.username || contact.username,
+                displayName: liveProfile?.displayName || '',
+                bio: liveProfile?.bio || '',
+                avatar: liveProfile?.avatar || '',
+                avatarColor: liveProfile?.avatarColor || 'default',
                 online: liveProfile?.online === true,
                 lastSeen: liveProfile?.lastSeen ?? null,
                 updatedAt: typeof contact.updatedAt === 'number' ? contact.updatedAt : 0
@@ -692,7 +1078,7 @@ function renderUsersList(filterText = '') {
         avatarWrapper.className = 'avatar-wrapper';
         const dot = document.createElement('span');
         dot.className = `status-dot ${isOnline ? 'online' : 'offline'}`;
-        avatarWrapper.append(createAvatarElement(user.username.charAt(0).toUpperCase()), dot);
+        avatarWrapper.append(createAvatarElement(user), dot);
 
         const info = document.createElement('div');
         info.className = 'chat-item-info';
@@ -701,8 +1087,8 @@ function renderUsersList(filterText = '') {
         top.className = 'chat-item-top';
         const nameEl = document.createElement('span');
         nameEl.className = 'chat-item-name';
-        nameEl.setAttribute('dir', 'ltr');
-        nameEl.textContent = `@${user.username}`;
+        nameEl.setAttribute('dir', user.displayName ? 'auto' : 'ltr');
+        nameEl.textContent = getUserDisplayLabel(user);
         top.appendChild(nameEl);
 
         const preview = document.createElement('div');
@@ -715,7 +1101,6 @@ function renderUsersList(filterText = '') {
         chatListEl.appendChild(item);
     });
 
-    // نتیجه جستجوی مستقیم یوزرنیم در سرور
     if (normalizedFilter) {
         const alreadyInContacts = Boolean(contactsMap[normalizedFilter]);
 
@@ -746,7 +1131,7 @@ function renderUsersList(filterText = '') {
                 avatarWrapper.className = 'avatar-wrapper';
                 const dot = document.createElement('span');
                 dot.className = `status-dot ${isOnline ? 'online' : 'offline'}`;
-                avatarWrapper.append(createAvatarElement(foundUser.username.charAt(0).toUpperCase()), dot);
+                avatarWrapper.append(createAvatarElement(foundUser), dot);
 
                 const info = document.createElement('div');
                 info.className = 'chat-item-info';
@@ -755,8 +1140,8 @@ function renderUsersList(filterText = '') {
                 top.className = 'chat-item-top';
                 const nameEl = document.createElement('span');
                 nameEl.className = 'chat-item-name';
-                nameEl.setAttribute('dir', 'ltr');
-                nameEl.textContent = `@${foundUser.username}`;
+                nameEl.setAttribute('dir', foundUser.displayName ? 'auto' : 'ltr');
+                nameEl.textContent = getUserDisplayLabel(foundUser);
                 top.appendChild(nameEl);
 
                 const preview = document.createElement('div');
@@ -824,12 +1209,14 @@ window.filterUsers = function () {
 };
 
 function updateActiveHeaderStatus() {
-    if (!activeTargetUser) return;
+    if (!activeTargetUser || activeRoomId === 'general') return;
     const freshUser = contactProfilesMap[activeTargetUser.key];
     if (freshUser) {
         activeTargetUser = freshUser;
         const isOnline = freshUser.online === true;
         const statusEl = document.getElementById('active-chat-status');
+        document.getElementById('active-chat-title').textContent = getUserDisplayLabel(freshUser);
+        applyAvatarToElement(document.getElementById('active-chat-avatar'), freshUser);
         statusEl.textContent = isOnline ? '● آنلاین' : formatLastSeen(freshUser.lastSeen);
         statusEl.style.color = isOnline ? '#10b981' : '#94a3b8';
     }
@@ -878,14 +1265,54 @@ function renderTextWithLinks(container, text) {
     });
 }
 
-function createMessageElement(msg, isInitial) {
-    const isMine = msg.senderUid === currentUser.uid;
-    const msgDiv = document.createElement('div');
-    msgDiv.className = `message ${isMine ? 'sent' : 'received'}`;
+function createActionIconButton(type, title, onClick) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `msg-action-btn ${type}`;
+    btn.title = title;
+    btn.setAttribute('aria-label', title);
 
-    if (isInitial) {
-        msgDiv.style.animation = 'none';
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('width', '13');
+    svg.setAttribute('height', '13');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+
+    if (type === 'edit') {
+        const p1 = document.createElementNS(svgNS, 'path');
+        p1.setAttribute('d', 'M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7');
+        const p2 = document.createElementNS(svgNS, 'path');
+        p2.setAttribute('d', 'M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z');
+        svg.append(p1, p2);
+    } else {
+        const p1 = document.createElementNS(svgNS, 'polyline');
+        p1.setAttribute('points', '3 6 5 6 21 6');
+        const p2 = document.createElementNS(svgNS, 'path');
+        p2.setAttribute('d', 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6');
+        const p3 = document.createElementNS(svgNS, 'path');
+        p3.setAttribute('d', 'M10 11v6');
+        const p4 = document.createElementNS(svgNS, 'path');
+        p4.setAttribute('d', 'M14 11v6');
+        svg.append(p1, p2, p3, p4);
     }
+
+    btn.appendChild(svg);
+    btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onClick();
+    });
+    return btn;
+}
+
+function renderMessageContent(msgDiv, msgId, msg, isInitial) {
+    const isMine = msg.senderUid === currentUser.uid;
+    msgDiv.textContent = '';
 
     if (!isMine && msg.senderName) {
         const senderEl = document.createElement('span');
@@ -895,7 +1322,8 @@ function createMessageElement(msg, isInitial) {
         msgDiv.appendChild(senderEl);
     }
 
-    if (typeof msg.text === 'string' && msg.text.length > 0) {
+    const hasText = typeof msg.text === 'string' && msg.text.length > 0;
+    if (hasText) {
         const textEl = document.createElement('p');
         renderTextWithLinks(textEl, msg.text);
         msgDiv.appendChild(textEl);
@@ -922,23 +1350,65 @@ function createMessageElement(msg, isInitial) {
 
     const footerEl = document.createElement('div');
     footerEl.className = 'msg-footer';
+
+    if (isMine) {
+        const actionsEl = document.createElement('div');
+        actionsEl.className = 'msg-actions';
+
+        if (hasText) {
+            actionsEl.appendChild(
+                createActionIconButton('edit', 'ویرایش پیام', () => startEditMessage(msgId))
+            );
+        }
+        actionsEl.appendChild(
+            createActionIconButton('delete', 'حذف پیام', () => openDeleteModal(msgId))
+        );
+        footerEl.appendChild(actionsEl);
+    }
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'msg-meta';
+
+    if (msg.edited === true) {
+        const editedEl = document.createElement('span');
+        editedEl.className = 'msg-edited';
+        editedEl.textContent = 'ویرایش‌شده';
+        metaEl.appendChild(editedEl);
+    }
+
     const timeEl = document.createElement('span');
     timeEl.textContent = typeof msg.time === 'string' ? msg.time : '';
-    footerEl.appendChild(timeEl);
+    metaEl.appendChild(timeEl);
 
     if (isMine) {
         const checkEl = document.createElement('span');
         checkEl.textContent = '✓';
         checkEl.title = 'ثبت‌شده در سرور';
-        footerEl.appendChild(checkEl);
+        metaEl.appendChild(checkEl);
     }
 
+    footerEl.appendChild(metaEl);
     msgDiv.appendChild(footerEl);
+}
+
+function createMessageElement(msgId, msg, isInitial) {
+    const isMine = msg.senderUid === currentUser.uid;
+    const msgDiv = document.createElement('div');
+    msgDiv.className = `message ${isMine ? 'sent' : 'received'}`;
+
+    if (isInitial) {
+        msgDiv.style.animation = 'none';
+    }
+
+    renderMessageContent(msgDiv, msgId, msg, isInitial);
     return { msgDiv, isMine };
 }
 
 async function selectRoom(roomId, targetUser, openMobileView = true) {
     if (!currentUser) return;
+
+    cancelEditMessage();
+    closeDeleteModal();
 
     activeRoomId = roomId;
     activeTargetUser = targetUser;
@@ -950,30 +1420,32 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
 
     if (roomId === 'general') {
         document.getElementById('active-chat-title').textContent = 'گروه عمومی نوا';
-        document.getElementById('active-chat-avatar').textContent = '#';
+        applyAvatarToElement(document.getElementById('active-chat-avatar'), null, '#');
         const statusEl = document.getElementById('active-chat-status');
         statusEl.textContent = 'گفتگوی زنده همه کاربران';
         statusEl.style.color = '#38bdf8';
+        if (activeChatInfoEl) {
+            activeChatInfoEl.classList.remove('clickable');
+            activeChatInfoEl.title = '';
+        }
     } else {
-        document.getElementById('active-chat-title').textContent = `@${targetUser.username}`;
-        document.getElementById('active-chat-avatar').textContent = targetUser.username.charAt(0).toUpperCase();
-        const liveProfile = contactProfilesMap[targetUser.key];
-        const isOnline = (liveProfile?.online ?? targetUser.online) === true;
-        const lastSeen = liveProfile?.lastSeen ?? targetUser.lastSeen;
+        const liveProfile = contactProfilesMap[targetUser.key] || targetUser;
+        document.getElementById('active-chat-title').textContent = getUserDisplayLabel(liveProfile);
+        applyAvatarToElement(document.getElementById('active-chat-avatar'), liveProfile);
+        const isOnline = liveProfile.online === true;
         const statusEl = document.getElementById('active-chat-status');
-        statusEl.textContent = isOnline ? '● آنلاین' : formatLastSeen(lastSeen);
+        statusEl.textContent = isOnline ? '● آنلاین' : formatLastSeen(liveProfile.lastSeen);
         statusEl.style.color = isOnline ? '#10b981' : '#94a3b8';
+        if (activeChatInfoEl) {
+            activeChatInfoEl.classList.add('clickable');
+            activeChatInfoEl.title = 'مشاهده پروفایل مخاطب';
+        }
     }
 
     renderUsersList(searchChatInput.value);
-
-    if (unsubscribeMessages) {
-        unsubscribeMessages();
-        unsubscribeMessages = null;
-    }
+    clearMessageListeners();
 
     const requestToken = ++activeRoomToken;
-    const renderedIds = new Set();
     chatMessages.textContent = '';
 
     const messagesQuery = fb.query(
@@ -995,9 +1467,10 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
             showEmptyChatState('هنوز پیامی در این گفتگو ثبت نشده است. اولین پیام را ارسال کنید!');
         } else {
             initialEntries.forEach(([msgId, msg]) => {
-                if (!msg || renderedIds.has(msgId)) return;
-                renderedIds.add(msgId);
-                const { msgDiv } = createMessageElement(msg, true);
+                if (!msg || messageElements.has(msgId)) return;
+                messagesData.set(msgId, msg);
+                const { msgDiv } = createMessageElement(msgId, msg, true);
+                messageElements.set(msgId, msgDiv);
                 chatMessages.appendChild(msgDiv);
             });
             scrollToBottom(false);
@@ -1009,19 +1482,20 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
         return;
     }
 
-    unsubscribeMessages = fb.onChildAdded(
+    const unsubAdded = fb.onChildAdded(
         messagesQuery,
         (childSnap) => {
             if (requestToken !== activeRoomToken || !currentUser) return;
             const msgId = childSnap.key;
             const msg = childSnap.val();
-            if (!msg || renderedIds.has(msgId)) return;
+            if (!msg || messageElements.has(msgId)) return;
 
             const follow = isNearBottom();
             clearEmptyChatState();
-            renderedIds.add(msgId);
+            messagesData.set(msgId, msg);
 
-            const { msgDiv, isMine } = createMessageElement(msg, false);
+            const { msgDiv, isMine } = createMessageElement(msgId, msg, false);
+            messageElements.set(msgId, msgDiv);
             chatMessages.appendChild(msgDiv);
 
             if (isMine || follow) {
@@ -1034,6 +1508,47 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
             showChatNotice('خطا در دریافت زنده پیام‌های جدید.');
         }
     );
+
+    const unsubChanged = fb.onChildChanged(
+        messagesQuery,
+        (childSnap) => {
+            if (requestToken !== activeRoomToken || !currentUser) return;
+            const msgId = childSnap.key;
+            const msg = childSnap.val();
+            const existingEl = messageElements.get(msgId);
+            if (!msg || !existingEl) return;
+
+            messagesData.set(msgId, msg);
+            renderMessageContent(existingEl, msgId, msg, true);
+        },
+        () => {}
+    );
+
+    const unsubRemoved = fb.onChildRemoved(
+        messagesQuery,
+        (childSnap) => {
+            if (requestToken !== activeRoomToken || !currentUser) return;
+            const msgId = childSnap.key;
+            const existingEl = messageElements.get(msgId);
+            if (existingEl) existingEl.remove();
+
+            messageElements.delete(msgId);
+            messagesData.delete(msgId);
+
+            if (editingMessageId === msgId) {
+                cancelEditMessage();
+            }
+            if (pendingDeleteMsgId === msgId) {
+                closeDeleteModal();
+            }
+            if (messageElements.size === 0) {
+                showEmptyChatState('هنوز پیامی در این گفتگو ثبت نشده است. اولین پیام را ارسال کنید!');
+            }
+        },
+        () => {}
+    );
+
+    messageUnsubs = [unsubAdded, unsubChanged, unsubRemoved];
 }
 
 chatForm.addEventListener('submit', async function (e) {
@@ -1046,32 +1561,45 @@ chatForm.addEventListener('submit', async function (e) {
         return;
     }
 
-    const submitBtn = chatForm.querySelector('.send-btn');
-    if (submitBtn) submitBtn.disabled = true;
+    if (sendBtnEl) sendBtnEl.disabled = true;
     emojiPicker.classList.add('hidden');
 
     try {
-        await fb.push(fb.ref(db, `messages/${activeRoomId}`), {
-            text: text,
-            senderUid: currentUser.uid,
-            senderKey: currentUser.key,
-            senderName: currentUser.username,
-            time: getCurrentTime(),
-            timestamp: fb.serverTimestamp()
-        });
-        if (activeRoomId !== 'general' && activeTargetUser) {
-            syncPrivateChatContacts(activeTargetUser);
+        if (editingMessageId) {
+            const oldMsg = messagesData.get(editingMessageId);
+            if (!oldMsg || oldMsg.text === text) {
+                cancelEditMessage();
+                return;
+            }
+            await fb.update(fb.ref(db, `messages/${activeRoomId}/${editingMessageId}`), {
+                text: text,
+                edited: true,
+                editedAt: fb.serverTimestamp()
+            });
+            cancelEditMessage();
+        } else {
+            await fb.push(fb.ref(db, `messages/${activeRoomId}`), {
+                text: text,
+                senderUid: currentUser.uid,
+                senderKey: currentUser.key,
+                senderName: currentUser.username,
+                time: getCurrentTime(),
+                timestamp: fb.serverTimestamp()
+            });
+            if (activeRoomId !== 'general' && activeTargetUser) {
+                syncPrivateChatContacts(activeTargetUser);
+            }
+            messageInput.value = '';
         }
-        messageInput.value = '';
     } catch (err) {
         console.error(err);
         showChatNotice(
             isPermissionDeniedError(err)
-                ? 'ارسال پیام مجاز نیست. Rules دیتابیس فایربیس را بررسی کنید.'
-                : 'ارسال پیام ناموفق بود! اتصال اینترنت را بررسی کنید و دوباره بفرستید.'
+                ? 'عملیات مجاز نیست. Rules جدید دیتابیس فایربیس را بررسی کنید.'
+                : 'عملیات ناموفق بود! اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.'
         );
     } finally {
-        if (submitBtn) submitBtn.disabled = false;
+        if (sendBtnEl) sendBtnEl.disabled = false;
         messageInput.focus();
     }
 });
@@ -1128,6 +1656,10 @@ async function compressImageForChat(file) {
 async function processAndSendImageFile(file) {
     if (!file || !currentUser || !firebaseReady) return;
 
+    if (editingMessageId) {
+        cancelEditMessage();
+    }
+
     if (!file.type.startsWith('image/')) {
         showChatNotice('فقط فایل‌های تصویری مجاز هستند.');
         return;
@@ -1172,7 +1704,6 @@ window.sendImage = async function (event) {
     await processAndSendImageFile(file);
 };
 
-// امکان پیست مستقیم عکس از کلیپ‌بورد (Ctrl + V) در کادر تایپ
 messageInput.addEventListener('paste', (event) => {
     const items = event.clipboardData?.items;
     if (!items) return;
@@ -1187,6 +1718,11 @@ messageInput.addEventListener('paste', (event) => {
             }
         }
     }
+});
+
+// به‌روزرسانی زنده حرف اول آواتار هنگام تایپ نام نمایشی در مودال پروفایل
+document.getElementById('profile-displayname-input')?.addEventListener('input', () => {
+    updateProfilePreviewUI();
 });
 
 window.toggleEmojiPicker = function () {
@@ -1265,11 +1801,26 @@ document.addEventListener('keydown', (event) => {
         closeImageLightbox();
         return;
     }
+    if (profileModalEl && !profileModalEl.classList.contains('hidden')) {
+        closeProfileModal();
+        return;
+    }
+    if (viewProfileModalEl && !viewProfileModalEl.classList.contains('hidden')) {
+        closeViewProfileModal();
+        return;
+    }
+    if (deleteModalEl && !deleteModalEl.classList.contains('hidden')) {
+        closeDeleteModal();
+        return;
+    }
     const modal = document.getElementById('new-chat-modal');
     if (!modal.classList.contains('hidden')) {
         closeNewChatModal();
     }
     if (!emojiPicker.classList.contains('hidden')) {
         emojiPicker.classList.add('hidden');
+    }
+    if (editingMessageId) {
+        cancelEditMessage();
     }
 });

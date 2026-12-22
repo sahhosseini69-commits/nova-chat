@@ -95,7 +95,7 @@
 
         <aside class="sidebar" id="sidebar">
             <div class="sidebar-header">
-                <div class="my-profile">
+                <div class="my-profile clickable" onclick="openProfileModal()" title="ویرایش پروفایل" role="button" tabindex="0">
                     <div class="avatar" id="my-avatar">U</div>
                     <div>
                         <h4 id="my-username" dir="ltr">@username</h4>
@@ -103,6 +103,12 @@
                     </div>
                 </div>
                 <div class="header-actions">
+                    <button type="button" class="icon-btn" onclick="openProfileModal()" title="تنظیمات پروفایل" aria-label="تنظیمات پروفایل">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="12" cy="7" r="4"></circle>
+                        </svg>
+                    </button>
                     <button type="button" class="icon-btn" onclick="openNewChatModal()" title="جستجوی کاربر با یوزرنیم" aria-label="شروع چت جدید">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                     </button>
@@ -122,8 +128,8 @@
 
         <main class="chat-main" id="chat-main">
             <div class="chat-header">
-                <div class="active-chat-info">
-                    <button type="button" class="icon-btn mobile-back-btn" onclick="backToChatList()" title="بازگشت به لیست چت‌ها" aria-label="بازگشت به لیست چت‌ها">
+                <div class="active-chat-info" id="active-chat-info" onclick="openTargetProfileModal()">
+                    <button type="button" class="icon-btn mobile-back-btn" onclick="event.stopPropagation(); backToChatList();" title="بازگشت به لیست چت‌ها" aria-label="بازگشت به لیست چت‌ها">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <line x1="5" y1="12" x2="19" y2="12"></line>
                             <polyline points="12 5 19 12 12 19"></polyline>
@@ -152,26 +158,107 @@
                 <span onclick="insertEmoji('🤔')">🤔</span>
             </div>
 
+            <!-- نوار وضعیت ویرایش پیام -->
+            <div class="edit-banner hidden" id="edit-banner" role="status">
+                <div class="edit-banner-info">
+                    <span class="edit-banner-title">در حال ویرایش پیام</span>
+                    <span class="edit-banner-preview" id="edit-banner-preview"></span>
+                </div>
+                <button type="button" class="icon-btn edit-cancel-btn" onclick="cancelEditMessage()" title="لغو ویرایش" aria-label="لغو ویرایش">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
             <form class="chat-input-area" id="chat-form">
                 <button type="button" class="icon-btn" onclick="toggleEmojiPicker()" title="ایموجی" aria-label="ایموجی">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><line x1="9" y1="9" x2="9.01" y2="9"></line><line x1="15" y1="9" x2="15.01" y2="9"></line></svg>
                 </button>
 
-                <label class="icon-btn" title="ارسال تصویر (یا پیست با Ctrl+V)" aria-label="ارسال تصویر" style="cursor: pointer;">
+                <label class="icon-btn" id="image-upload-label" title="ارسال تصویر (یا پیست با Ctrl+V)" aria-label="ارسال تصویر" style="cursor: pointer;">
                     <input type="file" id="image-input" accept="image/*" hidden onchange="sendImage(event)">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
                 </label>
 
                 <input type="text" id="message-input" placeholder="پیام خود را بنویسید..." autocomplete="off" aria-label="متن پیام">
 
-                <button type="submit" class="send-btn" title="ارسال" aria-label="ارسال پیام">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <button type="submit" class="send-btn" id="send-btn" title="ارسال" aria-label="ارسال پیام">
+                    <svg id="send-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <line x1="22" y1="2" x2="11" y2="13"></line>
                         <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                    </svg>
+                    <svg id="save-edit-icon" class="hidden" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12"></polyline>
                     </svg>
                 </button>
             </form>
         </main>
+    </div>
+
+    <!-- پنجره ویرایش پروفایل من -->
+    <div class="modal-overlay hidden" id="profile-modal" onclick="if (event.target === this) closeProfileModal();">
+        <div class="glass-card modal-box profile-modal-box" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+            <h3 id="profile-modal-title">پروفایل من</h3>
+            <p class="subtitle" id="profile-modal-username" dir="ltr">@username</p>
+
+            <div class="profile-avatar-editor">
+                <div class="avatar profile-avatar-large" id="profile-preview-avatar">U</div>
+                <div class="profile-avatar-actions">
+                    <label class="secondary-btn profile-upload-btn">
+                        <input type="file" id="avatar-file-input" accept="image/*" hidden onchange="handleAvatarUpload(event)">
+                        انتخاب عکس
+                    </label>
+                    <button type="button" class="secondary-btn hidden" id="remove-avatar-btn" onclick="removeDraftAvatar()">حذف عکس</button>
+                </div>
+            </div>
+
+            <div class="color-swatches-wrapper">
+                <span class="field-label">رنگ آواتار (در نبود عکس)</span>
+                <div class="color-swatches" id="avatar-color-swatches">
+                    <button type="button" class="color-swatch avatar-c-default" data-color="default" onclick="selectAvatarColor('default')" aria-label="آبی و بنفش"></button>
+                    <button type="button" class="color-swatch avatar-c-emerald" data-color="emerald" onclick="selectAvatarColor('emerald')" aria-label="سبز زمردی"></button>
+                    <button type="button" class="color-swatch avatar-c-sunset" data-color="sunset" onclick="selectAvatarColor('sunset')" aria-label="نارنجی و صورتی"></button>
+                    <button type="button" class="color-swatch avatar-c-rose" data-color="rose" onclick="selectAvatarColor('rose')" aria-label="قرمز و بنفش"></button>
+                    <button type="button" class="color-swatch avatar-c-gold" data-color="gold" onclick="selectAvatarColor('gold')" aria-label="طلایی"></button>
+                    <button type="button" class="color-swatch avatar-c-cyan" data-color="cyan" onclick="selectAvatarColor('cyan')" aria-label="فیروزه‌ای"></button>
+                </div>
+            </div>
+
+            <form id="profile-form" onsubmit="saveProfile(event)">
+                <div class="profile-field">
+                    <label class="field-label" for="profile-displayname-input">نام نمایشی (اختیاری)</label>
+                    <input type="text" id="profile-displayname-input" maxlength="30" placeholder="مثلاً: امیرحسین" autocomplete="off">
+                </div>
+
+                <div class="profile-field">
+                    <label class="field-label" for="profile-bio-input">بیوگرافی کوتاه (اختیاری)</label>
+                    <input type="text" id="profile-bio-input" maxlength="80" placeholder="درباره خودت یک خط بنویس..." autocomplete="off">
+                </div>
+
+                <div id="profile-error" class="auth-error hidden" role="alert"></div>
+
+                <div class="modal-actions">
+                    <button type="button" class="secondary-btn" onclick="closeProfileModal()">انصراف</button>
+                    <button type="submit" class="primary-btn" id="save-profile-btn">ذخیره تغییرات</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- پنجره مشاهده پروفایل مخاطب -->
+    <div class="modal-overlay hidden" id="view-profile-modal" onclick="if (event.target === this) closeViewProfileModal();">
+        <div class="glass-card modal-box profile-modal-box" role="dialog" aria-modal="true" aria-labelledby="view-profile-name">
+            <div class="avatar profile-avatar-large" id="view-profile-avatar">U</div>
+            <h3 id="view-profile-name" style="margin-top: 12px;">نام کاربر</h3>
+            <p class="view-profile-username" id="view-profile-username" dir="ltr">@username</p>
+            <p class="view-profile-status" id="view-profile-status">● آنلاین</p>
+            <div class="view-profile-bio" id="view-profile-bio"></div>
+            <div class="modal-actions">
+                <button type="button" class="secondary-btn" onclick="closeViewProfileModal()">بستن</button>
+            </div>
+        </div>
     </div>
 
     <!-- پنجره جستجو و شروع چت با یوزرنیم -->
@@ -198,6 +285,18 @@
                     <button type="submit" class="primary-btn">شروع چت</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- پنجره تأیید حذف پیام -->
+    <div class="modal-overlay hidden" id="delete-msg-modal" onclick="if (event.target === this) closeDeleteModal();">
+        <div class="glass-card modal-box" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+            <h3 id="delete-modal-title">حذف پیام</h3>
+            <p class="subtitle">آیا مطمئن هستید این پیام برای همه حذف شود؟</p>
+            <div class="modal-actions">
+                <button type="button" class="secondary-btn" onclick="closeDeleteModal()">انصراف</button>
+                <button type="button" class="danger-btn" id="confirm-delete-btn" onclick="confirmDeleteMessage()">حذف پیام</button>
+            </div>
         </div>
     </div>
 
