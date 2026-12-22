@@ -896,3 +896,45 @@ input[type="password"]:focus {
         scroll-behavior: auto;
     }
 }
+
+/* تمام‌صفحه شدن کامل روی موبایل */
+@media (max-width: 768px) {
+    html,
+    body {
+        width: 100% !important;
+        height: 100% !important;
+        height: 100dvh !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+    }
+
+    #chat-screen,
+    .chat-container,
+    .app-container {
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        height: 100% !important;
+        height: 100dvh !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+        border-radius: 0 !important;
+    }
+
+    .sidebar,
+    #chat-main,
+    .chat-main {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: 100% !important;
+        border-radius: 0 !important;
+    }
+
+    .chat-input-area {
+        padding-bottom: calc(10px + env(safe-area-inset-bottom)) !important;
+    }
+}
