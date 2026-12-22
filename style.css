@@ -1481,3 +1481,275 @@ input[type="password"]:focus {
         padding: 22px 18px;
     }
 }
+
+/* شمارنده پیام خوانده‌نشده و زمان آخرین پیام در لیست مخاطبین */
+.chat-item-time {
+    font-size: 10.5px;
+    color: #64748b;
+    flex-shrink: 0;
+    margin-right: 6px;
+}
+
+.chat-item-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.unread-badge {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 2px 10px rgba(14, 165, 233, 0.45);
+}
+
+/* دکمه و نوار جستجو داخل چت */
+.chat-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.chat-search-bar {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    background: rgba(9, 13, 24, 0.94);
+    border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+}
+
+#chat-search-input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    background: rgba(2, 3, 7, 0.85);
+}
+
+.chat-search-count {
+    font-size: 11.5px;
+    color: #38bdf8;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.chat-search-nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.chat-search-btn {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    border-radius: 9px;
+}
+
+/* نوار وضعیت بلاک پایین چت و دکمه‌های مدیریت مخاطب */
+.blocked-banner {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: rgba(239, 68, 68, 0.12);
+    border-top: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+    font-size: 13px;
+    text-align: center;
+}
+
+.blocked-banner button {
+    padding: 7px 14px;
+    font-size: 12.5px;
+    border-radius: 10px;
+}
+
+.profile-manage-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.profile-manage-actions button {
+    width: 100%;
+    font-size: 13.5px;
+}
+
+.remove-contact-btn {
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.3);
+}
+
+@media (max-width: 768px) {
+    .chat-search-bar {
+        padding: 8px 10px;
+        gap: 6px;
+    }
+
+    #chat-search-input {
+        font-size: 16px;
+        padding: 8px 10px;
+    }
+
+    .chat-search-btn {
+        width: 34px;
+        height: 34px;
+        min-width: 34px;
+    }
+
+    .blocked-banner {
+        flex-wrap: wrap;
+        padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
+}
+
+/* استایل تب‌های پنجره گروه، کد دعوت و لیست اعضا (موبایل و PC) */
+.modal-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    padding: 4px;
+    border-radius: 14px;
+    background: rgba(2, 3, 7, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.modal-tab {
+    flex: 1;
+    padding: 9px 12px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.modal-tab.active {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.28), rgba(99, 102, 241, 0.28));
+    color: #ffffff;
+}
+
+.invite-code-box {
+    margin-top: 14px;
+    padding: 12px;
+    border-radius: 14px;
+    background: rgba(14, 165, 233, 0.08);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.invite-code-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.invite-code-row code {
+    flex: 1;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: rgba(2, 3, 7, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #38bdf8;
+    font-family: monospace;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-align: center;
+    user-select: all;
+}
+
+.copy-code-btn {
+    padding: 9px 14px;
+    font-size: 13px;
+    border-radius: 10px;
+    flex-shrink: 0;
+}
+
+.group-members-section {
+    margin-top: 14px;
+    text-align: right;
+}
+
+.group-members-list {
+    max-height: 165px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 12px;
+    background: rgba(2, 3, 7, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.group-member-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 13px;
+}
+
+.group-admin-badge {
+    font-size: 10.5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.18);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.group-avatar-badge {
+    position: absolute;
+    bottom: -1px;
+    right: -1px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #10b981;
+    border: 2px solid #06080f;
+    color: #fff;
+    font-size: 9px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#remove-group-avatar-btn {
+    padding: 8px 14px;
+    font-size: 13px;
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.35);
+}

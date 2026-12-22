@@ -11,6 +11,7 @@ const firebaseConfig = {
 
 const SYNTHETIC_EMAIL_DOMAIN = 'users.novachat.app';
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
+const GROUP_CODE_REGEX = /^[A-Z0-9]{6,10}$/;
 const URL_REGEX = /(https?:\/\/[^\s<>]+)/gi;
 const AVATAR_COLOR_KEYS = ['default', 'emerald', 'sunset', 'rose', 'gold', 'cyan'];
 const REACTION_OPTIONS = [
@@ -21,6 +22,7 @@ const REACTION_OPTIONS = [
     { key: 'wow', emoji: '😮' },
     { key: 'pray', emoji: '🙏' }
 ];
+const BASE_PAGE_TITLE = 'نوا چت | پیام‌رسان آنلاین';
 const MIN_PASSWORD_LENGTH = 6;
 const MAX_MESSAGE_LENGTH = 4000;
 const MESSAGES_PAGE_SIZE = 100;
@@ -51,6 +53,12 @@ const editBannerPreviewEl = document.getElementById('edit-banner-preview');
 const replyBannerEl = document.getElementById('reply-banner');
 const replyBannerTitleEl = document.getElementById('reply-banner-title');
 const replyBannerPreviewEl = document.getElementById('reply-banner-preview');
+const blockedBannerEl = document.getElementById('blocked-banner');
+const blockedBannerTextEl = document.getElementById('blocked-banner-text');
+const unblockBannerBtnEl = document.getElementById('unblock-banner-btn');
+const chatSearchBarEl = document.getElementById('chat-search-bar');
+const chatSearchInputEl = document.getElementById('chat-search-input');
+const chatSearchCountEl = document.getElementById('chat-search-count');
 const sendBtnEl = document.getElementById('send-btn');
 const sendIconEl = document.getElementById('send-icon');
 const saveEditIconEl = document.getElementById('save-edit-icon');
@@ -58,6 +66,9 @@ const deleteModalEl = document.getElementById('delete-msg-modal');
 const confirmDeleteBtnEl = document.getElementById('confirm-delete-btn');
 const profileModalEl = document.getElementById('profile-modal');
 const viewProfileModalEl = document.getElementById('view-profile-modal');
+const groupModalEl = document.getElementById('group-modal');
+const groupInfoModalEl = document.getElementById('group-info-modal');
+const editGroupModalEl = document.getElementById('edit-group-modal');
 
 let db = null;
 let auth = null;
@@ -73,11 +84,21 @@ let contactsMap = {};
 let contactProfilesMap = {};
 const contactStatusUnsubs = new Map();
 
+let userGroupsMap = {};
+let groupDetailsMap = {};
+const groupUnsubs = new Map();
+
+let blockedUsersMap = {};
+let isBlockedByTarget = false;
+
 let remoteSearchState = { query: '', status: 'idle', user: null };
 let searchDebounceTimer = null;
 let searchRequestToken = 0;
 
 let unsubscribeContacts = null;
+let unsubscribeUserGroups = null;
+let unsubscribeBlocked = null;
+let unsubscribeBlockedByTarget = null;
 let unsubscribeConnected = null;
 let unsubscribeMyProfile = null;
 let unsubscribeReactions = null;
@@ -91,12 +112,18 @@ let roomReactionsMap = {};
 let openReactionPickerMsgId = null;
 let targetLastReadTs = 0;
 
+let chatSearchMatches = [];
+let chatSearchIndex = -1;
+
 let editingMessageId = null;
 let replyingToMessage = null;
 let pendingDeleteMsgId = null;
 
 let draftAvatarDataUrl = null;
 let draftAvatarColor = 'default';
+
+let draftGroupAvatarDataUrl = null;
+let draftGroupAvatarColor = 'emerald';
 
 let authFlowActive = false;
 let enteringUid = null;
@@ -106,6 +133,23 @@ let isSendingMessage = false;
 try {
     localStorage.removeItem('novaLiveSession');
 } catch (_) {}
+
+function isGroupRoom(roomId) {
+    return typeof roomId === 'string' && roomId.startsWith('grp_');
+}
+
+function isPrivateRoom(roomId) {
+    return typeof roomId === 'string' && roomId !== 'general' && !roomId.startsWith('grp_');
+}
+
+function generateGroupInviteCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 6; i += 1) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return code;
+}
 
 function showAuthError(msg) {
     authErrorEl.textContent = msg;
@@ -151,6 +195,23 @@ function hideChatNotice() {
     }
 }
 
+function updateDocumentTitleUnread() {
+    if (!currentUser) {
+        document.title = BASE_PAGE_TITLE;
+        return;
+    }
+    let totalUnread = 0;
+    Object.values(contactsMap).forEach((contact) => {
+        if (!contact || !contact.uid || blockedUsersMap[contact.uid]) return;
+        const count = typeof contact.unreadCount === 'number' ? contact.unreadCount : 0;
+        if (count > 0) totalUnread += count;
+    });
+
+    document.title = totalUnread > 0
+        ? `(${totalUnread.toLocaleString('fa-IR')}) ${BASE_PAGE_TITLE}`
+        : BASE_PAGE_TITLE;
+}
+
 function getSafeAvatarColor(colorKey) {
     return AVATAR_COLOR_KEYS.includes(colorKey) ? colorKey : 'default';
 }
@@ -167,13 +228,13 @@ function getAvatarInitial(user) {
     return source.charAt(0).toUpperCase();
 }
 
-function applyAvatarToElement(el, user, fallbackText = '#') {
+function applyAvatarToElement(el, user, fallbackText = '#', forceColor = null) {
     if (!el) return;
     AVATAR_COLOR_KEYS.forEach((key) => el.classList.remove(`avatar-c-${key}`));
     el.textContent = '';
 
     if (!user) {
-        el.classList.add('avatar-c-default');
+        el.classList.add(`avatar-c-${getSafeAvatarColor(forceColor || 'default')}`);
         el.textContent = fallbackText;
         return;
     }
@@ -188,6 +249,26 @@ function applyAvatarToElement(el, user, fallbackText = '#') {
         el.appendChild(img);
     } else {
         el.textContent = getAvatarInitial(user);
+    }
+}
+
+function applyGroupAvatarToElement(el, group) {
+    if (!el) return;
+    AVATAR_COLOR_KEYS.forEach((key) => el.classList.remove(`avatar-c-${key}`));
+    el.textContent = '';
+
+    const colorKey = getSafeAvatarColor(group?.avatarColor || 'emerald');
+    el.classList.add(`avatar-c-${colorKey}`);
+
+    if (isValidImageDataUrl(group?.avatar)) {
+        const img = document.createElement('img');
+        img.src = group.avatar;
+        img.alt = group?.name || 'گروه';
+        img.decoding = 'async';
+        el.appendChild(img);
+    } else {
+        const initial = (group?.name || 'G').trim().charAt(0).toUpperCase() || 'G';
+        el.textContent = initial;
     }
 }
 
@@ -371,8 +452,585 @@ window.saveProfile = async function (event) {
     }
 };
 
+// ==================== مدیریت گروه‌های خصوصی ====================
+window.openGroupModal = function (defaultTab = 'create') {
+    if (!currentUser || !groupModalEl) return;
+    document.getElementById('group-modal-error').classList.add('hidden');
+    document.getElementById('create-group-form').reset();
+    document.getElementById('join-group-form').reset();
+    switchGroupModalTab(defaultTab);
+    groupModalEl.classList.remove('hidden');
+};
+
+window.closeGroupModal = function () {
+    if (groupModalEl) groupModalEl.classList.add('hidden');
+};
+
+window.switchGroupModalTab = function (tab) {
+    const createForm = document.getElementById('create-group-form');
+    const joinForm = document.getElementById('join-group-form');
+    const createTab = document.getElementById('tab-create-group');
+    const joinTab = document.getElementById('tab-join-group');
+    const errEl = document.getElementById('group-modal-error');
+
+    if (errEl) errEl.classList.add('hidden');
+
+    const isCreate = tab === 'create';
+    createForm.classList.toggle('hidden', !isCreate);
+    joinForm.classList.toggle('hidden', isCreate);
+    createTab.classList.toggle('active', isCreate);
+    joinTab.classList.toggle('active', !isCreate);
+
+    setTimeout(() => {
+        if (isCreate) {
+            document.getElementById('group-name-input')?.focus();
+        } else {
+            document.getElementById('join-group-code-input')?.focus();
+        }
+    }, 30);
+};
+
+window.createPrivateGroup = async function (event) {
+    event.preventDefault();
+    if (!currentUser || !firebaseReady) return;
+
+    const name = document.getElementById('group-name-input').value.trim();
+    const description = document.getElementById('group-desc-input').value.trim();
+    const errEl = document.getElementById('group-modal-error');
+    const submitBtn = document.getElementById('create-group-btn');
+
+    if (!name || name.length > 40) {
+        errEl.textContent = 'نام گروه باید بین ۱ تا ۴۰ کاراکتر باشد.';
+        errEl.classList.remove('hidden');
+        return;
+    }
+
+    errEl.classList.add('hidden');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+        let code = generateGroupInviteCode();
+        let groupId = `grp_${code}`;
+
+        const existingSnap = await fb.get(fb.ref(db, `groups/${groupId}`));
+        if (existingSnap.exists()) {
+            code = generateGroupInviteCode();
+            groupId = `grp_${code}`;
+        }
+
+        const nowTs = fb.serverTimestamp();
+        const groupPayload = {
+            id: groupId,
+            code,
+            name,
+            description: description || '',
+            avatarColor: 'emerald',
+            createdBy: currentUser.uid,
+            createdByName: currentUser.username,
+            createdAt: nowTs,
+            updatedAt: nowTs,
+            members: {
+                [currentUser.uid]: {
+                    uid: currentUser.uid,
+                    username: currentUser.username,
+                    key: currentUser.key,
+                    role: 'admin',
+                    joinedAt: nowTs
+                }
+            }
+        };
+
+        await fb.set(fb.ref(db, `groups/${groupId}`), groupPayload);
+        await fb.set(fb.ref(db, `userGroups/${currentUser.uid}/${groupId}`), {
+            id: groupId,
+            joinedAt: nowTs
+        });
+
+        groupDetailsMap[groupId] = {
+            ...groupPayload,
+            createdAt: Date.now(),
+            updatedAt: Date.now()
+        };
+
+        closeGroupModal();
+        selectRoom(groupId, null, true);
+        showChatNotice(`گروه «${name}» ساخته شد! کد دعوت: ${code}`, true, 5500);
+    } catch (err) {
+        console.error(err);
+        errEl.textContent = isPermissionDeniedError(err)
+            ? 'ساخت گروه مجاز نیست. Rules جدید فایربیس را ثبت کنید.'
+            : 'خطا در ساخت گروه! اتصال اینترنت را بررسی کنید.';
+        errEl.classList.remove('hidden');
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+    }
+};
+
+window.joinPrivateGroup = async function (event) {
+    event.preventDefault();
+    if (!currentUser || !firebaseReady) return;
+
+    const rawCode = document.getElementById('join-group-code-input').value.trim().toUpperCase();
+    const cleanCode = rawCode.replace(/^GRP_/i, '').replace(/[^A-Z0-9]/g, '');
+    const errEl = document.getElementById('group-modal-error');
+    const submitBtn = document.getElementById('join-group-btn');
+
+    if (!GROUP_CODE_REGEX.test(cleanCode)) {
+        errEl.textContent = 'کد دعوت نامعتبر است (باید ۶ تا ۱۰ حرف انگلیسی یا عدد باشد).';
+        errEl.classList.remove('hidden');
+        return;
+    }
+
+    errEl.classList.add('hidden');
+    if (submitBtn) submitBtn.disabled = true;
+
+    const groupId = `grp_${cleanCode}`;
+
+    try {
+        const snap = await fb.get(fb.ref(db, `groups/${groupId}`));
+        if (!snap.exists()) {
+            errEl.textContent = `گروهی با کد دعوت ${cleanCode} پیدا نشد.`;
+            errEl.classList.remove('hidden');
+            return;
+        }
+
+        const groupData = snap.val();
+        const nowTs = fb.serverTimestamp();
+
+        if (!groupData.members?.[currentUser.uid]) {
+            await fb.set(fb.ref(db, `groups/${groupId}/members/${currentUser.uid}`), {
+                uid: currentUser.uid,
+                username: currentUser.username,
+                key: currentUser.key,
+                role: 'member',
+                joinedAt: nowTs
+            });
+        }
+
+        await fb.set(fb.ref(db, `userGroups/${currentUser.uid}/${groupId}`), {
+            id: groupId,
+            joinedAt: nowTs
+        });
+
+        groupDetailsMap[groupId] = {
+            ...groupData,
+            members: {
+                ...(groupData.members || {}),
+                [currentUser.uid]: {
+                    uid: currentUser.uid,
+                    username: currentUser.username,
+                    key: currentUser.key,
+                    role: groupData.createdBy === currentUser.uid ? 'admin' : 'member',
+                    joinedAt: Date.now()
+                }
+            }
+        };
+
+        closeGroupModal();
+        selectRoom(groupId, null, true);
+        showChatNotice(`با موفقیت عضو گروه «${groupData.name}» شدید!`, true, 3500);
+    } catch (err) {
+        console.error(err);
+        errEl.textContent = isPermissionDeniedError(err)
+            ? 'عضویت در گروه مجاز نیست. Rules جدید فایربیس را ثبت کنید.'
+            : 'خطا در عضویت در گروه! اتصال اینترنت را بررسی کنید.';
+        errEl.classList.remove('hidden');
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+    }
+};
+
+function syncGroupListeners() {
+    const activeGroupIds = new Set(Object.keys(userGroupsMap));
+
+    for (const [groupId, unsub] of groupUnsubs.entries()) {
+        if (!activeGroupIds.has(groupId)) {
+            unsub();
+            groupUnsubs.delete(groupId);
+            delete groupDetailsMap[groupId];
+        }
+    }
+
+    activeGroupIds.forEach((groupId) => {
+        if (groupUnsubs.has(groupId)) return;
+
+        const unsub = fb.onValue(
+            fb.ref(db, `groups/${groupId}`),
+            (snap) => {
+                if (!currentUser) return;
+                if (snap.exists()) {
+                    groupDetailsMap[groupId] = snap.val();
+                    renderUsersList(searchChatInput.value);
+                    updateActiveHeaderStatus();
+                } else {
+                    delete groupDetailsMap[groupId];
+                    renderUsersList(searchChatInput.value);
+                }
+            },
+            () => {}
+        );
+        groupUnsubs.set(groupId, unsub);
+    });
+}
+
+async function updateGroupLastMessage(groupId, previewText, timeStr) {
+    if (!currentUser || !groupId) return;
+    const cleanPreview = String(previewText || '').slice(0, 120);
+    const cleanTime = String(timeStr || '').slice(0, 20);
+    const senderLabel = getUserDisplayLabel(currentUser).slice(0, 40);
+
+    await fb.update(fb.ref(db, `groups/${groupId}`), {
+        lastMessage: cleanPreview,
+        lastMessageTime: cleanTime,
+        lastSenderName: senderLabel,
+        updatedAt: fb.serverTimestamp()
+    }).catch(() => {});
+}
+
+// ویرایش نام و پروفایل گروه (فقط برای سازنده)
+function updateEditGroupPreviewUI() {
+    const previewEl = document.getElementById('edit-group-preview-avatar');
+    const removeBtn = document.getElementById('remove-group-avatar-btn');
+    const nameInput = document.getElementById('edit-group-name-input');
+    const draftName = nameInput ? nameInput.value.trim() : '';
+
+    applyGroupAvatarToElement(previewEl, {
+        name: draftName || 'G',
+        avatar: draftGroupAvatarDataUrl,
+        avatarColor: draftGroupAvatarColor
+    });
+
+    if (removeBtn) {
+        removeBtn.classList.toggle('hidden', !isValidImageDataUrl(draftGroupAvatarDataUrl));
+    }
+
+    document.querySelectorAll('#group-avatar-color-swatches .color-swatch').forEach((btn) => {
+        btn.classList.toggle('selected', btn.dataset.color === draftGroupAvatarColor);
+    });
+}
+
+window.openEditGroupModal = function () {
+    if (!currentUser || !editGroupModalEl || !isGroupRoom(activeRoomId)) return;
+    const group = groupDetailsMap[activeRoomId];
+    if (!group || group.createdBy !== currentUser.uid) return;
+
+    closeGroupInfoModal();
+
+    draftGroupAvatarDataUrl = isValidImageDataUrl(group.avatar) ? group.avatar : null;
+    draftGroupAvatarColor = getSafeAvatarColor(group.avatarColor || 'emerald');
+
+    document.getElementById('edit-group-name-input').value = group.name || '';
+    document.getElementById('edit-group-desc-input').value = group.description || '';
+    document.getElementById('edit-group-error').classList.add('hidden');
+
+    updateEditGroupPreviewUI();
+    editGroupModalEl.classList.remove('hidden');
+};
+
+window.closeEditGroupModal = function () {
+    if (editGroupModalEl) editGroupModalEl.classList.add('hidden');
+};
+
+window.selectGroupAvatarColor = function (colorKey) {
+    draftGroupAvatarColor = getSafeAvatarColor(colorKey);
+    updateEditGroupPreviewUI();
+};
+
+window.removeDraftGroupAvatar = function () {
+    draftGroupAvatarDataUrl = null;
+    updateEditGroupPreviewUI();
+};
+
+window.handleGroupAvatarUpload = async function (event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const errEl = document.getElementById('edit-group-error');
+    errEl.classList.add('hidden');
+
+    if (!file.type.startsWith('image/')) {
+        errEl.textContent = 'فقط فایل‌های تصویری مجاز هستند.';
+        errEl.classList.remove('hidden');
+        return;
+    }
+
+    if (file.size > MAX_RAW_IMAGE_BYTES) {
+        errEl.textContent = 'حجم فایل انتخاب‌شده خیلی زیاد است.';
+        errEl.classList.remove('hidden');
+        return;
+    }
+
+    try {
+        const rawUrl = await readFileAsDataUrl(file);
+        const img = await loadImageElement(rawUrl);
+
+        let dataUrl = canvasToSquareAvatar(img, 200, 0.78);
+        if (dataUrl.length > MAX_AVATAR_DATA_URL_LENGTH) {
+            dataUrl = canvasToSquareAvatar(img, 160, 0.62);
+        }
+        if (dataUrl.length > MAX_AVATAR_DATA_URL_LENGTH) {
+            dataUrl = canvasToSquareAvatar(img, 128, 0.5);
+        }
+        if (dataUrl.length > MAX_AVATAR_DATA_URL_LENGTH) {
+            throw new Error('AVATAR_TOO_LARGE');
+        }
+
+        draftGroupAvatarDataUrl = dataUrl;
+        updateEditGroupPreviewUI();
+    } catch (err) {
+        console.error(err);
+        errEl.textContent = 'خطا در پردازش عکس گروه. تصویر دیگری امتحان کنید.';
+        errEl.classList.remove('hidden');
+    }
+};
+
+window.saveGroupProfile = async function (event) {
+    event.preventDefault();
+    if (!currentUser || !firebaseReady || !isGroupRoom(activeRoomId)) return;
+
+    const groupId = activeRoomId;
+    const group = groupDetailsMap[groupId];
+    if (!group || group.createdBy !== currentUser.uid) return;
+
+    const name = document.getElementById('edit-group-name-input').value.trim();
+    const description = document.getElementById('edit-group-desc-input').value.trim();
+    const errEl = document.getElementById('edit-group-error');
+    const saveBtn = document.getElementById('save-group-btn');
+
+    if (!name || name.length > 40) {
+        errEl.textContent = 'نام گروه باید بین ۱ تا ۴۰ کاراکتر باشد.';
+        errEl.classList.remove('hidden');
+        return;
+    }
+    if (description.length > 120) {
+        errEl.textContent = 'توضیحات گروه حداکثر ۱۲۰ کاراکتر می‌تواند باشد.';
+        errEl.classList.remove('hidden');
+        return;
+    }
+
+    errEl.classList.add('hidden');
+    if (saveBtn) saveBtn.disabled = true;
+
+    try {
+        const updates = {
+            name,
+            description: description || null,
+            avatarColor: draftGroupAvatarColor,
+            avatar: isValidImageDataUrl(draftGroupAvatarDataUrl) ? draftGroupAvatarDataUrl : null
+        };
+
+        await fb.update(fb.ref(db, `groups/${groupId}`), updates);
+
+        groupDetailsMap[groupId] = {
+            ...group,
+            name,
+            description: description || '',
+            avatarColor: draftGroupAvatarColor,
+            avatar: isValidImageDataUrl(draftGroupAvatarDataUrl) ? draftGroupAvatarDataUrl : ''
+        };
+
+        renderUsersList(searchChatInput.value);
+        updateActiveHeaderStatus();
+        closeEditGroupModal();
+        showChatNotice('تغییرات گروه با موفقیت ذخیره شد.', true, 2800);
+    } catch (err) {
+        console.error(err);
+        errEl.textContent = isPermissionDeniedError(err)
+            ? 'ویرایش گروه مجاز نیست. Rules جدید فایربیس را ثبت کنید.'
+            : 'خطا در ذخیره تغییرات گروه! اتصال اینترنت را بررسی کنید.';
+        errEl.classList.remove('hidden');
+    } finally {
+        if (saveBtn) saveBtn.disabled = false;
+    }
+};
+
+window.openGroupInfoModal = function () {
+    if (!groupInfoModalEl || !isGroupRoom(activeRoomId)) return;
+    const group = groupDetailsMap[activeRoomId];
+    if (!group) return;
+
+    const membersObj = group.members && typeof group.members === 'object' ? group.members : {};
+    const membersList = Object.values(membersObj).filter((m) => m && m.uid && m.username);
+    const isAdmin = group.createdBy === currentUser.uid;
+
+    const avatarEl = document.getElementById('group-info-avatar');
+    const nameEl = document.getElementById('group-info-name');
+    const countEl = document.getElementById('group-info-count');
+    const descEl = document.getElementById('group-info-desc');
+    const codeEl = document.getElementById('group-invite-code');
+    const listEl = document.getElementById('group-members-list');
+    const editBtn = document.getElementById('open-edit-group-btn');
+
+    applyGroupAvatarToElement(avatarEl, group);
+    avatarEl.onclick = isValidImageDataUrl(group.avatar) ? () => openImageLightbox(group.avatar) : null;
+    avatarEl.style.cursor = isValidImageDataUrl(group.avatar) ? 'zoom-in' : 'default';
+
+    nameEl.textContent = group.name || 'گروه خصوصی';
+    countEl.textContent = `${membersList.length.toLocaleString('fa-IR')} عضو`;
+
+    const descText = typeof group.description === 'string' ? group.description.trim() : '';
+    descEl.textContent = descText || 'توضیحاتی برای این گروه ثبت نشده است.';
+    descEl.style.opacity = descText ? '1' : '0.6';
+
+    codeEl.textContent = group.code || activeRoomId.replace(/^grp_/, '');
+
+    if (editBtn) {
+        editBtn.classList.toggle('hidden', !isAdmin);
+    }
+
+    listEl.textContent = '';
+    membersList
+        .sort((a, b) => Number(b.uid === group.createdBy) - Number(a.uid === group.createdBy))
+        .forEach((member) => {
+            const row = document.createElement('div');
+            row.className = 'group-member-row';
+
+            const uname = document.createElement('span');
+            uname.setAttribute('dir', 'ltr');
+            uname.textContent = `@${member.username}${member.uid === currentUser.uid ? ' (شما)' : ''}`;
+            row.appendChild(uname);
+
+            if (member.uid === group.createdBy) {
+                const badge = document.createElement('span');
+                badge.className = 'group-admin-badge';
+                badge.textContent = 'سازنده';
+                row.appendChild(badge);
+            }
+
+            listEl.appendChild(row);
+        });
+
+    groupInfoModalEl.classList.remove('hidden');
+};
+
+window.closeGroupInfoModal = function () {
+    if (groupInfoModalEl) groupInfoModalEl.classList.add('hidden');
+};
+
+window.copyActiveGroupCode = async function () {
+    const code = document.getElementById('group-invite-code')?.textContent?.trim();
+    if (!code) return;
+
+    try {
+        await navigator.clipboard.writeText(code);
+        showChatNotice(`کد دعوت ${code} کپی شد!`, true, 2600);
+    } catch (_) {
+        showChatNotice(`کد دعوت گروه: ${code}`, true, 4000);
+    }
+};
+
+window.leaveActiveGroup = async function () {
+    if (!currentUser || !firebaseReady || !isGroupRoom(activeRoomId)) return;
+    const groupId = activeRoomId;
+    const leaveBtn = document.getElementById('leave-group-btn');
+    if (leaveBtn) leaveBtn.disabled = true;
+
+    try {
+        await Promise.allSettled([
+            fb.remove(fb.ref(db, `groups/${groupId}/members/${currentUser.uid}`)),
+            fb.remove(fb.ref(db, `userGroups/${currentUser.uid}/${groupId}`))
+        ]);
+        closeGroupInfoModal();
+        showChatNotice('از گروه خارج شدید.', true, 2800);
+        selectRoom('general', null, false);
+        chatScreen.classList.remove('mobile-chat-open');
+    } catch (err) {
+        console.error(err);
+        showChatNotice('خطا در خروج از گروه!');
+    } finally {
+        if (leaveBtn) leaveBtn.disabled = false;
+    }
+};
+
+window.openActiveChatDetails = function () {
+    if (isGroupRoom(activeRoomId)) {
+        openGroupInfoModal();
+    } else if (isPrivateRoom(activeRoomId)) {
+        openTargetProfileModal();
+    }
+};
+
+// ==================== بلاک و مدیریت مخاطب ====================
+function updateBlockUI() {
+    const isPrivate = isPrivateRoom(activeRoomId) && Boolean(activeTargetUser);
+    const iBlocked = isPrivate && Boolean(blockedUsersMap[activeTargetUser.uid]);
+    const blockBtn = document.getElementById('block-user-btn');
+    const removeContactBtn = document.getElementById('remove-contact-btn');
+
+    if (blockBtn && isPrivate) {
+        blockBtn.textContent = iBlocked ? 'رفع بلاک کاربر' : 'بلاک کردن کاربر';
+    }
+    if (removeContactBtn && isPrivate) {
+        removeContactBtn.classList.toggle('hidden', !contactsMap[activeTargetUser.key]);
+    }
+
+    if (!blockedBannerEl || !chatForm) return;
+
+    if (isPrivate && iBlocked) {
+        blockedBannerTextEl.textContent = 'شما این کاربر را بلاک کرده‌اید.';
+        unblockBannerBtnEl.classList.remove('hidden');
+        blockedBannerEl.classList.remove('hidden');
+        chatForm.classList.add('hidden');
+        cancelEditMessage();
+        cancelReplyMessage();
+    } else if (isPrivate && isBlockedByTarget) {
+        blockedBannerTextEl.textContent = 'امکان ارسال پیام به این کاربر وجود ندارد.';
+        unblockBannerBtnEl.classList.add('hidden');
+        blockedBannerEl.classList.remove('hidden');
+        chatForm.classList.add('hidden');
+        cancelEditMessage();
+        cancelReplyMessage();
+    } else {
+        blockedBannerEl.classList.add('hidden');
+        chatForm.classList.remove('hidden');
+    }
+}
+
+window.toggleBlockActiveUser = async function () {
+    if (!currentUser || !firebaseReady || !isPrivateRoom(activeRoomId) || !activeTargetUser) return;
+
+    const targetUid = activeTargetUser.uid;
+    const isCurrentlyBlocked = Boolean(blockedUsersMap[targetUid]);
+    const blockRef = fb.ref(db, `blocked/${currentUser.uid}/${targetUid}`);
+
+    try {
+        if (isCurrentlyBlocked) {
+            await fb.remove(blockRef);
+            showChatNotice('کاربر از حالت بلاک خارج شد.', true, 2800);
+        } else {
+            await fb.set(blockRef, true);
+            showChatNotice('کاربر بلاک شد. دیگر پیامی از او دریافت نمی‌کنید.', true, 3200);
+        }
+        closeViewProfileModal();
+    } catch (err) {
+        console.error(err);
+        showChatNotice(
+            isPermissionDeniedError(err)
+                ? 'عملیات بلاک مجاز نیست. Rules جدید فایربیس را ثبت کنید.'
+                : 'خطا در تغییر وضعیت بلاک!'
+        );
+    }
+};
+
+window.removeActiveContact = async function () {
+    if (!currentUser || !firebaseReady || !isPrivateRoom(activeRoomId) || !activeTargetUser) return;
+
+    const targetKey = activeTargetUser.key;
+    try {
+        await fb.remove(fb.ref(db, `contacts/${currentUser.uid}/${targetKey}`));
+        closeViewProfileModal();
+        showChatNotice('مخاطب از لیست شما حذف شد.', true, 2800);
+        selectRoom('general', null, false);
+        chatScreen.classList.remove('mobile-chat-open');
+    } catch (err) {
+        console.error(err);
+        showChatNotice('خطا در حذف مخاطب از لیست!');
+    }
+};
+
 window.openTargetProfileModal = function () {
-    if (!viewProfileModalEl || activeRoomId === 'general' || !activeTargetUser) return;
+    if (!viewProfileModalEl || !isPrivateRoom(activeRoomId) || !activeTargetUser) return;
 
     const user = contactProfilesMap[activeTargetUser.key] || activeTargetUser;
     const isOnline = user.online === true;
@@ -396,12 +1054,86 @@ window.openTargetProfileModal = function () {
     bioEl.textContent = bioText || 'بیوگرافی ثبت نشده است.';
     bioEl.style.opacity = bioText ? '1' : '0.6';
 
+    updateBlockUI();
     viewProfileModalEl.classList.remove('hidden');
 };
 
 window.closeViewProfileModal = function () {
     if (viewProfileModalEl) viewProfileModalEl.classList.add('hidden');
 };
+
+// ==================== جستجو داخل پیام‌ها ====================
+window.toggleChatSearch = function () {
+    if (!chatSearchBarEl) return;
+    if (chatSearchBarEl.classList.contains('hidden')) {
+        chatSearchBarEl.classList.remove('hidden');
+        chatSearchInputEl.focus();
+        runChatSearch();
+    } else {
+        closeChatSearch();
+    }
+};
+
+window.closeChatSearch = function () {
+    if (!chatSearchBarEl) return;
+    chatSearchBarEl.classList.add('hidden');
+    if (chatSearchInputEl) chatSearchInputEl.value = '';
+    if (chatSearchCountEl) chatSearchCountEl.textContent = '';
+    chatSearchMatches = [];
+    chatSearchIndex = -1;
+};
+
+function runChatSearch() {
+    const query = (chatSearchInputEl?.value || '').trim().toLowerCase();
+    chatSearchMatches = [];
+    chatSearchIndex = -1;
+
+    if (!query) {
+        if (chatSearchCountEl) chatSearchCountEl.textContent = '';
+        return;
+    }
+
+    messagesData.forEach((msg, msgId) => {
+        if (!msg || !messageElements.has(msgId)) return;
+        const text = typeof msg.text === 'string' ? msg.text.toLowerCase() : '';
+        if (text.includes(query)) {
+            chatSearchMatches.push(msgId);
+        }
+    });
+
+    if (chatSearchMatches.length === 0) {
+        if (chatSearchCountEl) chatSearchCountEl.textContent = '۰ نتیجه';
+        return;
+    }
+
+    chatSearchIndex = chatSearchMatches.length - 1;
+    focusChatSearchMatch();
+}
+
+function focusChatSearchMatch() {
+    if (chatSearchMatches.length === 0 || chatSearchIndex < 0) return;
+    const msgId = chatSearchMatches[chatSearchIndex];
+    if (chatSearchCountEl) {
+        chatSearchCountEl.textContent = `${(chatSearchIndex + 1).toLocaleString('fa-IR')} از ${chatSearchMatches.length.toLocaleString('fa-IR')}`;
+    }
+    jumpToMessage(msgId);
+}
+
+window.navigateChatSearch = function (delta) {
+    if (chatSearchMatches.length === 0) return;
+    chatSearchIndex = (chatSearchIndex + delta + chatSearchMatches.length) % chatSearchMatches.length;
+    focusChatSearchMatch();
+};
+
+if (chatSearchInputEl) {
+    chatSearchInputEl.addEventListener('input', runChatSearch);
+    chatSearchInputEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            navigateChatSearch(e.shiftKey ? -1 : 1);
+        }
+    });
+}
 
 window.togglePasswordVisibility = function () {
     const passwordInput = document.getElementById('password-input');
@@ -598,16 +1330,26 @@ function renderAllRoomReactions() {
     });
 }
 
-// تیک دوم (دیده شدن پیام)
+// تیک دوم و صفر کردن شمارنده خوانده‌نشده
+function clearUnreadCountForContact(contactKey) {
+    if (!currentUser || !firebaseReady || !contactKey) return;
+    const contact = contactsMap[contactKey];
+    if (!contact || !contact.unreadCount) return;
+    fb.update(fb.ref(db, `contacts/${currentUser.uid}/${contactKey}`), {
+        unreadCount: 0
+    }).catch(() => {});
+}
+
 function markCurrentRoomAsRead() {
-    if (!currentUser || !firebaseReady || activeRoomId === 'general' || !activeTargetUser) return;
+    if (!currentUser || !firebaseReady || !isPrivateRoom(activeRoomId) || !activeTargetUser) return;
     if (document.visibilityState !== 'visible') return;
     fb.set(fb.ref(db, `readStatus/${activeRoomId}/${currentUser.uid}`), fb.serverTimestamp()).catch(() => {});
+    clearUnreadCountForContact(activeTargetUser.key);
 }
 
 function applyCheckmarkState(checkEl, msg) {
     if (!checkEl) return;
-    const isPrivate = activeRoomId !== 'general';
+    const isPrivate = isPrivateRoom(activeRoomId);
     const isSeen = isPrivate && typeof msg.timestamp === 'number' && targetLastReadTs >= msg.timestamp;
 
     checkEl.textContent = isSeen ? '✓✓' : '✓';
@@ -821,6 +1563,16 @@ function clearContactStatusListeners() {
     contactProfilesMap = {};
 }
 
+function clearGroupListeners() {
+    groupUnsubs.forEach((unsub) => {
+        try {
+            unsub();
+        } catch (_) {}
+    });
+    groupUnsubs.clear();
+    groupDetailsMap = {};
+}
+
 function clearMessageListeners() {
     messageUnsubs.forEach((unsub) => {
         try {
@@ -837,12 +1589,17 @@ function clearMessageListeners() {
         unsubscribeReadStatus();
         unsubscribeReadStatus = null;
     }
+    if (unsubscribeBlockedByTarget) {
+        unsubscribeBlockedByTarget();
+        unsubscribeBlockedByTarget = null;
+    }
 
     closeOpenReactionPicker();
     messageElements.clear();
     messagesData.clear();
     roomReactionsMap = {};
     targetLastReadTs = 0;
+    isBlockedByTarget = false;
 }
 
 function cleanupListeners() {
@@ -850,6 +1607,14 @@ function cleanupListeners() {
     if (unsubscribeContacts) {
         unsubscribeContacts();
         unsubscribeContacts = null;
+    }
+    if (unsubscribeUserGroups) {
+        unsubscribeUserGroups();
+        unsubscribeUserGroups = null;
+    }
+    if (unsubscribeBlocked) {
+        unsubscribeBlocked();
+        unsubscribeBlocked = null;
     }
     if (unsubscribeConnected) {
         unsubscribeConnected();
@@ -864,6 +1629,7 @@ function cleanupListeners() {
         searchDebounceTimer = null;
     }
     clearContactStatusListeners();
+    clearGroupListeners();
     activeRoomToken += 1;
     searchRequestToken += 1;
 }
@@ -871,18 +1637,25 @@ function cleanupListeners() {
 function resetToAuthScreen() {
     cancelEditMessage();
     cancelReplyMessage();
+    closeChatSearch();
     closeDeleteModal();
     closeProfileModal();
     closeViewProfileModal();
+    closeGroupModal();
+    closeGroupInfoModal();
+    closeEditGroupModal();
     cleanupListeners();
     closeImageLightbox();
     hideChatNotice();
     currentUser = null;
     enteringUid = null;
     contactsMap = {};
+    userGroupsMap = {};
+    blockedUsersMap = {};
     remoteSearchState = { query: '', status: 'idle', user: null };
     activeRoomId = 'general';
     activeTargetUser = null;
+    document.title = BASE_PAGE_TITLE;
 
     chatListEl.textContent = '';
     chatMessages.textContent = '';
@@ -1085,7 +1858,7 @@ function syncContactStatusListeners() {
 async function saveContactForMe(targetUser) {
     if (!currentUser || !targetUser || !targetUser.uid || !targetUser.key) return;
     try {
-        await fb.set(fb.ref(db, `contacts/${currentUser.uid}/${targetUser.key}`), {
+        await fb.update(fb.ref(db, `contacts/${currentUser.uid}/${targetUser.key}`), {
             uid: targetUser.uid,
             username: targetUser.username,
             key: targetUser.key,
@@ -1096,20 +1869,31 @@ async function saveContactForMe(targetUser) {
     }
 }
 
-async function syncPrivateChatContacts(targetUser) {
+async function syncPrivateChatContacts(targetUser, previewText, timeStr) {
     if (!currentUser || !targetUser || !targetUser.uid || !targetUser.key) return;
+    const cleanPreview = String(previewText || '').slice(0, 120);
+    const cleanTime = String(timeStr || '').slice(0, 20);
+
     await Promise.allSettled([
-        fb.set(fb.ref(db, `contacts/${currentUser.uid}/${targetUser.key}`), {
+        fb.update(fb.ref(db, `contacts/${currentUser.uid}/${targetUser.key}`), {
             uid: targetUser.uid,
             username: targetUser.username,
             key: targetUser.key,
-            updatedAt: fb.serverTimestamp()
+            updatedAt: fb.serverTimestamp(),
+            lastMessage: cleanPreview,
+            lastMessageTime: cleanTime,
+            lastSenderUid: currentUser.uid,
+            unreadCount: 0
         }),
-        fb.set(fb.ref(db, `contacts/${targetUser.uid}/${currentUser.key}`), {
+        fb.update(fb.ref(db, `contacts/${targetUser.uid}/${currentUser.key}`), {
             uid: currentUser.uid,
             username: currentUser.username,
             key: currentUser.key,
-            updatedAt: fb.serverTimestamp()
+            updatedAt: fb.serverTimestamp(),
+            lastMessage: cleanPreview,
+            lastMessageTime: cleanTime,
+            lastSenderUid: currentUser.uid,
+            unreadCount: fb.increment(1)
         })
     ]);
 }
@@ -1130,7 +1914,7 @@ function enterApp() {
     chatScreen.classList.remove('mobile-chat-open');
 
     if (sectionLabelEl) {
-        sectionLabelEl.textContent = 'گفتگوها و مخاطبین من';
+        sectionLabelEl.textContent = 'گفتگوها، گروه‌ها و مخاطبین';
     }
 
     renderMyProfileHeader();
@@ -1165,6 +1949,29 @@ function enterApp() {
         () => {}
     );
 
+    unsubscribeBlocked = fb.onValue(
+        fb.ref(db, `blocked/${currentUser.uid}`),
+        (snap) => {
+            if (!currentUser) return;
+            blockedUsersMap = snap.val() || {};
+            updateBlockUI();
+            renderUsersList(searchChatInput.value);
+            updateDocumentTitleUnread();
+        },
+        () => {}
+    );
+
+    unsubscribeUserGroups = fb.onValue(
+        fb.ref(db, `userGroups/${currentUser.uid}`),
+        (snap) => {
+            if (!currentUser) return;
+            userGroupsMap = snap.val() || {};
+            syncGroupListeners();
+            renderUsersList(searchChatInput.value);
+        },
+        () => {}
+    );
+
     unsubscribeContacts = fb.onValue(
         fb.ref(db, `contacts/${currentUser.uid}`),
         (snapshot) => {
@@ -1173,6 +1980,7 @@ function enterApp() {
             syncContactStatusListeners();
             renderUsersList(searchChatInput.value);
             updateActiveHeaderStatus();
+            updateDocumentTitleUnread();
         },
         (err) => {
             console.error(err);
@@ -1187,9 +1995,13 @@ window.logout = async function () {
     const userToOffline = currentUser;
     cancelEditMessage();
     cancelReplyMessage();
+    closeChatSearch();
     closeDeleteModal();
     closeProfileModal();
     closeViewProfileModal();
+    closeGroupModal();
+    closeGroupInfoModal();
+    closeEditGroupModal();
     cleanupListeners();
 
     try {
@@ -1218,13 +2030,21 @@ window.logout = async function () {
 };
 
 window.backToChatList = function () {
+    closeChatSearch();
     chatScreen.classList.remove('mobile-chat-open');
 };
 
-function createAvatarElement(user, fallbackText = '#') {
+function createAvatarElement(user, fallbackText = '#', forceColor = null) {
     const avatar = document.createElement('div');
     avatar.className = 'avatar';
-    applyAvatarToElement(avatar, user, fallbackText);
+    applyAvatarToElement(avatar, user, fallbackText, forceColor);
+    return avatar;
+}
+
+function createGroupAvatarElement(group) {
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    applyGroupAvatarToElement(avatar, group);
     return avatar;
 }
 
@@ -1245,6 +2065,7 @@ function renderUsersList(filterText = '') {
 
     const normalizedFilter = normalizeUsername(filterText).toLowerCase();
 
+    // ۱. گروه عمومی نوا
     const generalItem = document.createElement('div');
     generalItem.className = `chat-item ${activeRoomId === 'general' ? 'active' : ''}`;
     generalItem.addEventListener('click', () => selectRoom('general', null, true));
@@ -1267,6 +2088,68 @@ function renderUsersList(filterText = '') {
     generalItem.append(createAvatarElement(null, '#'), generalInfo);
     chatListEl.appendChild(generalItem);
 
+    // ۲. گروه‌های خصوصی کاربر
+    const joinedGroups = Object.keys(userGroupsMap)
+        .map((groupId) => groupDetailsMap[groupId])
+        .filter((group) => {
+            if (!group || !group.id || !group.name) return false;
+            if (normalizedFilter && !group.name.toLowerCase().includes(normalizedFilter) && !String(group.code || '').toLowerCase().includes(normalizedFilter)) {
+                return false;
+            }
+            return true;
+        })
+        .sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+
+    joinedGroups.forEach((group) => {
+        const membersCount = group.members && typeof group.members === 'object'
+            ? Object.keys(group.members).length
+            : 1;
+
+        const item = document.createElement('div');
+        item.className = `chat-item ${activeRoomId === group.id ? 'active' : ''}`;
+        item.addEventListener('click', () => selectRoom(group.id, null, true));
+
+        const avatarWrapper = document.createElement('div');
+        avatarWrapper.className = 'avatar-wrapper';
+        const badge = document.createElement('span');
+        badge.className = 'group-avatar-badge';
+        badge.textContent = 'گ';
+        avatarWrapper.append(createGroupAvatarElement(group), badge);
+
+        const info = document.createElement('div');
+        info.className = 'chat-item-info';
+
+        const top = document.createElement('div');
+        top.className = 'chat-item-top';
+        const nameEl = document.createElement('span');
+        nameEl.className = 'chat-item-name';
+        nameEl.setAttribute('dir', 'auto');
+        nameEl.textContent = group.name;
+        top.appendChild(nameEl);
+
+        if (typeof group.lastMessageTime === 'string' && group.lastMessageTime) {
+            const timeEl = document.createElement('span');
+            timeEl.className = 'chat-item-time';
+            timeEl.textContent = group.lastMessageTime;
+            top.appendChild(timeEl);
+        }
+
+        const preview = document.createElement('div');
+        preview.className = 'chat-item-preview';
+        if (typeof group.lastMessage === 'string' && group.lastMessage.trim().length > 0) {
+            const prefix = group.lastSenderName ? `${group.lastSenderName}: ` : '';
+            preview.textContent = `${prefix}${group.lastMessage}`;
+        } else {
+            preview.style.color = '#34d399';
+            preview.textContent = `گروه خصوصی • ${membersCount.toLocaleString('fa-IR')} عضو`;
+        }
+
+        info.append(top, preview);
+        item.append(avatarWrapper, info);
+        chatListEl.appendChild(item);
+    });
+
+    // ۳. مخاطبین خصوصی کاربر
     const contacts = Object.values(contactsMap)
         .filter((contact) => {
             if (!contact || !contact.uid || !contact.key || !contact.username) return false;
@@ -1287,7 +2170,8 @@ function renderUsersList(filterText = '') {
                 avatarColor: liveProfile?.avatarColor || 'default',
                 online: liveProfile?.online === true,
                 lastSeen: liveProfile?.lastSeen ?? null,
-                updatedAt: typeof contact.updatedAt === 'number' ? contact.updatedAt : 0
+                updatedAt: typeof contact.updatedAt === 'number' ? contact.updatedAt : 0,
+                unreadCount: typeof contact.unreadCount === 'number' ? contact.unreadCount : 0
             };
         })
         .sort((a, b) => {
@@ -1300,6 +2184,7 @@ function renderUsersList(filterText = '') {
     contacts.forEach((user) => {
         const roomId = getPrivateRoomId(currentUser.uid, user.uid);
         const isOnline = user.online === true;
+        const isBlocked = Boolean(blockedUsersMap[user.uid]);
 
         const item = document.createElement('div');
         item.className = `chat-item ${activeRoomId === roomId ? 'active' : ''}`;
@@ -1308,7 +2193,7 @@ function renderUsersList(filterText = '') {
         const avatarWrapper = document.createElement('div');
         avatarWrapper.className = 'avatar-wrapper';
         const dot = document.createElement('span');
-        dot.className = `status-dot ${isOnline ? 'online' : 'offline'}`;
+        dot.className = `status-dot ${isOnline && !isBlocked ? 'online' : 'offline'}`;
         avatarWrapper.append(createAvatarElement(user), dot);
 
         const info = document.createElement('div');
@@ -1322,16 +2207,46 @@ function renderUsersList(filterText = '') {
         nameEl.textContent = getUserDisplayLabel(user);
         top.appendChild(nameEl);
 
+        if (typeof user.lastMessageTime === 'string' && user.lastMessageTime) {
+            const timeEl = document.createElement('span');
+            timeEl.className = 'chat-item-time';
+            timeEl.textContent = user.lastMessageTime;
+            top.appendChild(timeEl);
+        }
+
+        const bottom = document.createElement('div');
+        bottom.className = 'chat-item-bottom';
+
         const preview = document.createElement('div');
         preview.className = 'chat-item-preview';
-        preview.style.color = isOnline ? '#10b981' : '#64748b';
-        preview.textContent = isOnline ? 'آنلاین' : formatLastSeen(user.lastSeen);
 
-        info.append(top, preview);
+        if (isBlocked) {
+            preview.style.color = '#f87171';
+            preview.textContent = 'بلاک‌شده';
+        } else if (typeof user.lastMessage === 'string' && user.lastMessage.trim().length > 0) {
+            const prefix = user.lastSenderUid === currentUser.uid ? 'شما: ' : '';
+            preview.style.color = '#94a3b8';
+            preview.textContent = `${prefix}${user.lastMessage}`;
+        } else {
+            preview.style.color = isOnline ? '#10b981' : '#64748b';
+            preview.textContent = isOnline ? 'آنلاین' : formatLastSeen(user.lastSeen);
+        }
+
+        bottom.appendChild(preview);
+
+        if (user.unreadCount > 0 && activeRoomId !== roomId && !isBlocked) {
+            const badge = document.createElement('span');
+            badge.className = 'unread-badge';
+            badge.textContent = user.unreadCount > 99 ? '+۹۹' : user.unreadCount.toLocaleString('fa-IR');
+            bottom.appendChild(badge);
+        }
+
+        info.append(top, bottom);
         item.append(avatarWrapper, info);
         chatListEl.appendChild(item);
     });
 
+    // ۴. نتیجه جستجوی مستقیم یوزرنیم در سرور
     if (normalizedFilter) {
         const alreadyInContacts = Boolean(contactsMap[normalizedFilter]);
 
@@ -1383,19 +2298,15 @@ function renderUsersList(filterText = '') {
                 info.append(top, preview);
                 item.append(avatarWrapper, info);
                 chatListEl.appendChild(item);
-            } else if (remoteSearchState.query === normalizedFilter && remoteSearchState.status === 'not_found') {
+            } else if (remoteSearchState.query === normalizedFilter && remoteSearchState.status === 'not_found' && joinedGroups.length === 0) {
                 chatListEl.appendChild(createSearchHintElement(`کاربری با یوزرنیم @${normalizedFilter} پیدا نشد.`));
             } else if (remoteSearchState.query === normalizedFilter && remoteSearchState.status === 'error') {
                 chatListEl.appendChild(createSearchHintElement('خطا در جستجوی کاربر. اتصال اینترنت را بررسی کنید.', true));
-            } else if (contacts.length === 0 && !USERNAME_REGEX.test(normalizedFilter)) {
-                chatListEl.appendChild(
-                    createSearchHintElement('برای پیدا کردن مخاطب جدید، یوزرنیم کامل انگلیسی (حداقل ۳ کاراکتر) را بنویسید.')
-                );
             }
         }
-    } else if (contacts.length === 0) {
+    } else if (contacts.length === 0 && joinedGroups.length === 0) {
         chatListEl.appendChild(
-            createSearchHintElement('برای شروع چت خصوصی، یوزرنیم مخاطب را در کادر بالا جستجو کنید.')
+            createSearchHintElement('برای چت خصوصی یوزرنیم مخاطب را جستجو کنید یا از آیکون بالا گروه بسازید.')
         );
     }
 }
@@ -1440,7 +2351,19 @@ window.filterUsers = function () {
 };
 
 function updateActiveHeaderStatus() {
-    if (!activeTargetUser || activeRoomId === 'general') return;
+    if (isGroupRoom(activeRoomId)) {
+        const group = groupDetailsMap[activeRoomId];
+        if (!group) return;
+        const count = group.members && typeof group.members === 'object' ? Object.keys(group.members).length : 1;
+        document.getElementById('active-chat-title').textContent = group.name;
+        applyGroupAvatarToElement(document.getElementById('active-chat-avatar'), group);
+        const statusEl = document.getElementById('active-chat-status');
+        statusEl.textContent = `${count.toLocaleString('fa-IR')} عضو • کد دعوت: ${group.code}`;
+        statusEl.style.color = '#34d399';
+        return;
+    }
+
+    if (!activeTargetUser || !isPrivateRoom(activeRoomId)) return;
     const freshUser = contactProfilesMap[activeTargetUser.key];
     if (freshUser) {
         activeTargetUser = freshUser;
@@ -1695,6 +2618,7 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
 
     cancelEditMessage();
     cancelReplyMessage();
+    closeChatSearch();
     closeDeleteModal();
 
     activeRoomId = roomId;
@@ -1715,6 +2639,18 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
             activeChatInfoEl.classList.remove('clickable');
             activeChatInfoEl.title = '';
         }
+    } else if (isGroupRoom(roomId)) {
+        const group = groupDetailsMap[roomId] || { name: 'گروه خصوصی', code: roomId.replace(/^grp_/, ''), members: {} };
+        const count = group.members && typeof group.members === 'object' ? Object.keys(group.members).length : 1;
+        document.getElementById('active-chat-title').textContent = group.name;
+        applyGroupAvatarToElement(document.getElementById('active-chat-avatar'), group);
+        const statusEl = document.getElementById('active-chat-status');
+        statusEl.textContent = `${count.toLocaleString('fa-IR')} عضو • کد دعوت: ${group.code}`;
+        statusEl.style.color = '#34d399';
+        if (activeChatInfoEl) {
+            activeChatInfoEl.classList.add('clickable');
+            activeChatInfoEl.title = 'مشاهده اعضا و تنظیمات گروه';
+        }
     } else {
         const liveProfile = contactProfilesMap[targetUser.key] || targetUser;
         document.getElementById('active-chat-title').textContent = getUserDisplayLabel(liveProfile);
@@ -1725,17 +2661,17 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
         statusEl.style.color = isOnline ? '#10b981' : '#94a3b8';
         if (activeChatInfoEl) {
             activeChatInfoEl.classList.add('clickable');
-            activeChatInfoEl.title = 'مشاهده پروفایل مخاطب';
+            activeChatInfoEl.title = 'مشاهده پروفایل و تنظیمات مخاطب';
         }
     }
 
-    renderUsersList(searchChatInput.value);
     clearMessageListeners();
+    updateBlockUI();
+    renderUsersList(searchChatInput.value);
 
     const requestToken = ++activeRoomToken;
     chatMessages.textContent = '';
 
-    // شنونده ری‌اکشن‌های همین اتاق
     unsubscribeReactions = fb.onValue(
         fb.ref(db, `reactions/${roomId}`),
         (snap) => {
@@ -1746,9 +2682,9 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
         () => {}
     );
 
-    // شنونده وضعیت دیده شدن پیام‌ها (تیک دوم) در چت خصوصی
-    if (roomId !== 'general' && targetUser && targetUser.uid) {
+    if (isPrivateRoom(roomId) && targetUser && targetUser.uid) {
         markCurrentRoomAsRead();
+
         unsubscribeReadStatus = fb.onValue(
             fb.ref(db, `readStatus/${roomId}/${targetUser.uid}`),
             (snap) => {
@@ -1756,6 +2692,16 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
                 const val = snap.val();
                 targetLastReadTs = typeof val === 'number' ? val : 0;
                 updateSentMessagesReadState();
+            },
+            () => {}
+        );
+
+        unsubscribeBlockedByTarget = fb.onValue(
+            fb.ref(db, `blocked/${targetUser.uid}/${currentUser.uid}`),
+            (snap) => {
+                if (requestToken !== activeRoomToken || !currentUser) return;
+                isBlockedByTarget = snap.val() === true;
+                updateBlockUI();
             },
             () => {}
         );
@@ -1776,10 +2722,14 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
             initialEntries.push([childSnap.key, childSnap.val()]);
         });
 
-        if (initialEntries.length === 0) {
+        const visibleEntries = initialEntries.filter(
+            ([, msg]) => msg && !((roomId === 'general' || isGroupRoom(roomId)) && blockedUsersMap[msg.senderUid])
+        );
+
+        if (visibleEntries.length === 0) {
             showEmptyChatState('هنوز پیامی در این گفتگو ثبت نشده است. اولین پیام را ارسال کنید!');
         } else {
-            initialEntries.forEach(([msgId, msg]) => {
+            visibleEntries.forEach(([msgId, msg]) => {
                 if (!msg || messageElements.has(msgId)) return;
                 messagesData.set(msgId, msg);
                 const { msgDiv } = createMessageElement(msgId, msg, true);
@@ -1803,6 +2753,7 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
             const msgId = childSnap.key;
             const msg = childSnap.val();
             if (!msg || messageElements.has(msgId)) return;
+            if ((activeRoomId === 'general' || isGroupRoom(activeRoomId)) && blockedUsersMap[msg.senderUid]) return;
 
             const follow = isNearBottom();
             clearEmptyChatState();
@@ -1813,7 +2764,7 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
             chatMessages.appendChild(msgDiv);
             renderMessageReactions(msgId);
 
-            if (!isMine && activeRoomId !== 'general') {
+            if (!isMine && isPrivateRoom(activeRoomId)) {
                 markCurrentRoomAsRead();
             }
 
@@ -1873,17 +2824,16 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
     messageUnsubs = [unsubAdded, unsubChanged, unsubRemoved];
 }
 
-// جلوگیری از گرفتن فوکوس توسط دکمه ارسال تا کیبورد گوشی بسته نشود
-if (sendBtnEl) {
-    sendBtnEl.addEventListener('mousedown', (e) => e.preventDefault());
-}
-
-chatForm.addEventListener('submit', async function (e) {
-    e.preventDefault();
+async function handleChatSubmit() {
     if (isSendingMessage) return;
 
     const text = messageInput.value.trim();
     if (!text || !currentUser || !firebaseReady) return;
+
+    if (isPrivateRoom(activeRoomId) && activeTargetUser && (blockedUsersMap[activeTargetUser.uid] || isBlockedByTarget)) {
+        showChatNotice('امکان ارسال پیام در این گفتگو وجود ندارد.');
+        return;
+    }
 
     if (text.length > MAX_MESSAGE_LENGTH) {
         showChatNotice(`طول پیام نمی‌تواند بیشتر از ${MAX_MESSAGE_LENGTH} کاراکتر باشد.`);
@@ -1892,11 +2842,6 @@ chatForm.addEventListener('submit', async function (e) {
 
     isSendingMessage = true;
     emojiPicker.classList.add('hidden');
-
-    // حفظ فوکوس قبل از ارسال به سرور تا کیبورد بسته و باز نشود
-    if (document.activeElement !== messageInput) {
-        messageInput.focus({ preventScroll: true });
-    }
 
     const editId = editingMessageId;
     const replyData = replyingToMessage ? { ...replyingToMessage } : null;
@@ -1930,17 +2875,17 @@ chatForm.addEventListener('submit', async function (e) {
         return;
     }
 
-    // پاک کردن فوری کادر تایپ برای تجربه روان روی موبایل
     messageInput.value = '';
     cancelReplyMessage();
 
     try {
+        const timeStr = getCurrentTime();
         const payload = {
             text: text,
             senderUid: currentUser.uid,
             senderKey: currentUser.key,
             senderName: currentUser.username,
-            time: getCurrentTime(),
+            time: timeStr,
             timestamp: fb.serverTimestamp()
         };
         if (replyData) {
@@ -1948,8 +2893,10 @@ chatForm.addEventListener('submit', async function (e) {
         }
 
         await fb.push(fb.ref(db, `messages/${roomAtSend}`), payload);
-        if (roomAtSend !== 'general' && targetAtSend) {
-            syncPrivateChatContacts(targetAtSend);
+        if (isPrivateRoom(roomAtSend) && targetAtSend) {
+            syncPrivateChatContacts(targetAtSend, text, timeStr);
+        } else if (isGroupRoom(roomAtSend)) {
+            updateGroupLastMessage(roomAtSend, text, timeStr);
         }
     } catch (err) {
         console.error(err);
@@ -1964,6 +2911,26 @@ chatForm.addEventListener('submit', async function (e) {
     } finally {
         isSendingMessage = false;
     }
+}
+
+// جلوگیری از بسته شدن کیبورد گوشی هنگام لمس دکمه ارسال
+if (sendBtnEl) {
+    sendBtnEl.setAttribute('tabindex', '-1');
+    sendBtnEl.addEventListener('pointerdown', (e) => e.preventDefault());
+    sendBtnEl.addEventListener('mousedown', (e) => e.preventDefault());
+    sendBtnEl.addEventListener(
+        'touchend',
+        (e) => {
+            e.preventDefault();
+            handleChatSubmit();
+        },
+        { passive: false }
+    );
+}
+
+chatForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    handleChatSubmit();
 });
 
 function readFileAsDataUrl(file) {
@@ -2018,6 +2985,11 @@ async function compressImageForChat(file) {
 async function processAndSendImageFile(file) {
     if (!file || !currentUser || !firebaseReady) return;
 
+    if (isPrivateRoom(activeRoomId) && activeTargetUser && (blockedUsersMap[activeTargetUser.uid] || isBlockedByTarget)) {
+        showChatNotice('امکان ارسال تصویر در این گفتگو وجود ندارد.');
+        return;
+    }
+
     if (editingMessageId) {
         cancelEditMessage();
     }
@@ -2036,12 +3008,13 @@ async function processAndSendImageFile(file) {
 
     try {
         const compressedDataUrl = await compressImageForChat(file);
+        const timeStr = getCurrentTime();
         const payload = {
             image: compressedDataUrl,
             senderUid: currentUser.uid,
             senderKey: currentUser.key,
             senderName: currentUser.username,
-            time: getCurrentTime(),
+            time: timeStr,
             timestamp: fb.serverTimestamp()
         };
         if (replyingToMessage) {
@@ -2049,8 +3022,10 @@ async function processAndSendImageFile(file) {
         }
 
         await fb.push(fb.ref(db, `messages/${activeRoomId}`), payload);
-        if (activeRoomId !== 'general' && activeTargetUser) {
-            syncPrivateChatContacts(activeTargetUser);
+        if (isPrivateRoom(activeRoomId) && activeTargetUser) {
+            syncPrivateChatContacts(activeTargetUser, '📷 تصویر', timeStr);
+        } else if (isGroupRoom(activeRoomId)) {
+            updateGroupLastMessage(activeRoomId, '📷 تصویر', timeStr);
         }
         cancelReplyMessage();
         hideChatNotice();
@@ -2090,6 +3065,10 @@ messageInput.addEventListener('paste', (event) => {
 
 document.getElementById('profile-displayname-input')?.addEventListener('input', () => {
     updateProfilePreviewUI();
+});
+
+document.getElementById('edit-group-name-input')?.addEventListener('input', () => {
+    updateEditGroupPreviewUI();
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -2179,6 +3158,22 @@ document.addEventListener('keydown', (event) => {
     }
     if (lightboxEl && !lightboxEl.classList.contains('hidden')) {
         closeImageLightbox();
+        return;
+    }
+    if (chatSearchBarEl && !chatSearchBarEl.classList.contains('hidden')) {
+        closeChatSearch();
+        return;
+    }
+    if (editGroupModalEl && !editGroupModalEl.classList.contains('hidden')) {
+        closeEditGroupModal();
+        return;
+    }
+    if (groupModalEl && !groupModalEl.classList.contains('hidden')) {
+        closeGroupModal();
+        return;
+    }
+    if (groupInfoModalEl && !groupInfoModalEl.classList.contains('hidden')) {
+        closeGroupInfoModal();
         return;
     }
     if (profileModalEl && !profileModalEl.classList.contains('hidden')) {

@@ -103,10 +103,12 @@
                     </div>
                 </div>
                 <div class="header-actions">
-                    <button type="button" class="icon-btn" onclick="openProfileModal()" title="تنظیمات پروفایل" aria-label="تنظیمات پروفایل">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                            <circle cx="12" cy="7" r="4"></circle>
+                    <button type="button" class="icon-btn" onclick="openGroupModal()" title="ساخت یا عضویت در گروه" aria-label="ساخت یا عضویت در گروه">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="9" cy="7" r="4"></circle>
+                            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
                         </svg>
                     </button>
                     <button type="button" class="icon-btn" onclick="openNewChatModal()" title="جستجوی کاربر با یوزرنیم" aria-label="شروع چت جدید">
@@ -119,16 +121,16 @@
             </div>
 
             <div class="search-box">
-                <input type="text" id="search-chat" placeholder="جستجوی یوزرنیم..." oninput="filterUsers()" autocomplete="off" aria-label="جستجوی یوزرنیم">
+                <input type="text" id="search-chat" placeholder="جستجوی یوزرنیم یا گروه..." oninput="filterUsers()" autocomplete="off" aria-label="جستجوی یوزرنیم یا گروه">
             </div>
 
-            <div class="section-label">گفتگوها و مخاطبین من</div>
+            <div class="section-label">گفتگوها، گروه‌ها و مخاطبین</div>
             <div class="chat-list" id="chat-list"></div>
         </aside>
 
         <main class="chat-main" id="chat-main">
             <div class="chat-header">
-                <div class="active-chat-info" id="active-chat-info" onclick="openTargetProfileModal()">
+                <div class="active-chat-info" id="active-chat-info" onclick="openActiveChatDetails()">
                     <button type="button" class="icon-btn mobile-back-btn" onclick="event.stopPropagation(); backToChatList();" title="بازگشت به لیست چت‌ها" aria-label="بازگشت به لیست چت‌ها">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -140,6 +142,37 @@
                         <h3 id="active-chat-title" dir="auto">گروه عمومی نوا</h3>
                         <span class="status-sub" id="active-chat-status">گفتگوی زنده همه کاربران</span>
                     </div>
+                </div>
+                <div class="chat-header-actions">
+                    <button type="button" class="icon-btn" id="chat-search-toggle-btn" onclick="toggleChatSearch()" title="جستجو در پیام‌های این چت" aria-label="جستجو در پیام‌های این چت">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- نوار جستجو داخل پیام‌های همین گفتگو -->
+            <div class="chat-search-bar hidden" id="chat-search-bar">
+                <input
+                    type="text"
+                    id="chat-search-input"
+                    placeholder="جستجو در پیام‌های این گفتگو..."
+                    autocomplete="off"
+                    aria-label="جستجو در پیام‌های این گفتگو"
+                >
+                <span class="chat-search-count" id="chat-search-count"></span>
+                <div class="chat-search-nav">
+                    <button type="button" class="icon-btn chat-search-btn" onclick="navigateChatSearch(-1)" title="نتیجه قبلی" aria-label="نتیجه قبلی">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"></polyline></svg>
+                    </button>
+                    <button type="button" class="icon-btn chat-search-btn" onclick="navigateChatSearch(1)" title="نتیجه بعدی" aria-label="نتیجه بعدی">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </button>
+                    <button type="button" class="icon-btn chat-search-btn" onclick="closeChatSearch()" title="بستن جستجو" aria-label="بستن جستجو">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
                 </div>
             </div>
 
@@ -186,6 +219,12 @@
                 </button>
             </div>
 
+            <!-- نوار وضعیت کاربر بلاک‌شده -->
+            <div class="blocked-banner hidden" id="blocked-banner" role="status">
+                <span id="blocked-banner-text">شما این کاربر را بلاک کرده‌اید.</span>
+                <button type="button" class="secondary-btn hidden" id="unblock-banner-btn" onclick="toggleBlockActiveUser()">رفع بلاک</button>
+            </div>
+
             <form class="chat-input-area" id="chat-form">
                 <button type="button" class="icon-btn" onclick="toggleEmojiPicker()" title="ایموجی" aria-label="ایموجی">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><line x1="9" y1="9" x2="9.01" y2="9"></line><line x1="15" y1="9" x2="15.01" y2="9"></line></svg>
@@ -209,6 +248,139 @@
                 </button>
             </form>
         </main>
+    </div>
+
+    <!-- پنجره ساخت گروه یا عضویت با کد دعوت -->
+    <div class="modal-overlay hidden" id="group-modal" onclick="if (event.target === this) closeGroupModal();">
+        <div class="glass-card modal-box profile-modal-box" role="dialog" aria-modal="true" aria-labelledby="group-modal-title">
+            <h3 id="group-modal-title">گروه‌های خصوصی</h3>
+            <p class="subtitle">گروه جدید بسازید یا با کد دعوت عضو شوید</p>
+
+            <div class="modal-tabs">
+                <button type="button" class="modal-tab active" id="tab-create-group" onclick="switchGroupModalTab('create')">ساخت گروه</button>
+                <button type="button" class="modal-tab" id="tab-join-group" onclick="switchGroupModalTab('join')">عضویت با کد</button>
+            </div>
+
+            <form id="create-group-form" onsubmit="createPrivateGroup(event)">
+                <div class="profile-field">
+                    <label class="field-label" for="group-name-input">نام گروه</label>
+                    <input type="text" id="group-name-input" maxlength="40" placeholder="مثلاً: گروه رفقا" autocomplete="off" required>
+                </div>
+                <div class="profile-field">
+                    <label class="field-label" for="group-desc-input">توضیحات گروه (اختیاری)</label>
+                    <input type="text" id="group-desc-input" maxlength="120" placeholder="موضوع این گروه چیست؟" autocomplete="off">
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="secondary-btn" onclick="closeGroupModal()">انصراف</button>
+                    <button type="submit" class="primary-btn" id="create-group-btn">ساخت گروه</button>
+                </div>
+            </form>
+
+            <form id="join-group-form" class="hidden" onsubmit="joinPrivateGroup(event)">
+                <div class="profile-field">
+                    <label class="field-label" for="join-group-code-input">کد دعوت گروه</label>
+                    <input
+                        type="text"
+                        id="join-group-code-input"
+                        maxlength="14"
+                        placeholder="مثلاً: A7X9K2"
+                        dir="ltr"
+                        autocomplete="off"
+                        autocapitalize="characters"
+                        spellcheck="false"
+                        required
+                    >
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="secondary-btn" onclick="closeGroupModal()">انصراف</button>
+                    <button type="submit" class="primary-btn" id="join-group-btn">عضویت در گروه</button>
+                </div>
+            </form>
+
+            <div id="group-modal-error" class="auth-error hidden" role="alert" style="margin-top: 12px;"></div>
+        </div>
+    </div>
+
+    <!-- پنجره اطلاعات گروه خصوصی و لیست اعضا -->
+    <div class="modal-overlay hidden" id="group-info-modal" onclick="if (event.target === this) closeGroupInfoModal();">
+        <div class="glass-card modal-box profile-modal-box" role="dialog" aria-modal="true" aria-labelledby="group-info-name">
+            <div class="avatar avatar-c-emerald profile-avatar-large" id="group-info-avatar">G</div>
+            <h3 id="group-info-name" style="margin-top: 12px;">نام گروه</h3>
+            <p class="view-profile-status" id="group-info-count">۰ عضو</p>
+            <div class="view-profile-bio" id="group-info-desc"></div>
+
+            <div class="invite-code-box">
+                <span class="field-label" style="text-align: center;">کد دعوت به گروه (برای دوستانت بفرست)</span>
+                <div class="invite-code-row">
+                    <code id="group-invite-code" dir="ltr">------</code>
+                    <button type="button" class="primary-btn copy-code-btn" onclick="copyActiveGroupCode()">کپی کد</button>
+                </div>
+            </div>
+
+            <div class="group-members-section">
+                <span class="field-label">اعضای گروه</span>
+                <div class="group-members-list" id="group-members-list"></div>
+            </div>
+
+            <div class="profile-manage-actions">
+                <button type="button" class="primary-btn hidden" id="open-edit-group-btn" onclick="openEditGroupModal()">ویرایش نام و پروفایل گروه</button>
+                <button type="button" class="danger-btn" id="leave-group-btn" onclick="leaveActiveGroup()">خروج از گروه</button>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" class="secondary-btn" onclick="closeGroupInfoModal()">بستن</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- پنجره ویرایش نام و پروفایل گروه (فقط سازنده) -->
+    <div class="modal-overlay hidden" id="edit-group-modal" onclick="if (event.target === this) closeEditGroupModal();">
+        <div class="glass-card modal-box profile-modal-box" role="dialog" aria-modal="true" aria-labelledby="edit-group-modal-title">
+            <h3 id="edit-group-modal-title">ویرایش گروه</h3>
+            <p class="subtitle">نام، توضیحات و عکس پروفایل گروه را تغییر دهید</p>
+
+            <div class="profile-avatar-editor">
+                <div class="avatar avatar-c-emerald profile-avatar-large" id="edit-group-preview-avatar">G</div>
+                <div class="profile-avatar-actions">
+                    <label class="secondary-btn profile-upload-btn">
+                        <input type="file" id="group-avatar-file-input" accept="image/*" hidden onchange="handleGroupAvatarUpload(event)">
+                        انتخاب عکس
+                    </label>
+                    <button type="button" class="secondary-btn hidden" id="remove-group-avatar-btn" onclick="removeDraftGroupAvatar()">حذف عکس</button>
+                </div>
+            </div>
+
+            <div class="color-swatches-wrapper">
+                <span class="field-label">رنگ آواتار گروه (در نبود عکس)</span>
+                <div class="color-swatches" id="group-avatar-color-swatches">
+                    <button type="button" class="color-swatch avatar-c-emerald" data-color="emerald" onclick="selectGroupAvatarColor('emerald')" aria-label="سبز زمردی"></button>
+                    <button type="button" class="color-swatch avatar-c-default" data-color="default" onclick="selectGroupAvatarColor('default')" aria-label="آبی و بنفش"></button>
+                    <button type="button" class="color-swatch avatar-c-sunset" data-color="sunset" onclick="selectGroupAvatarColor('sunset')" aria-label="نارنجی و صورتی"></button>
+                    <button type="button" class="color-swatch avatar-c-rose" data-color="rose" onclick="selectGroupAvatarColor('rose')" aria-label="قرمز و بنفش"></button>
+                    <button type="button" class="color-swatch avatar-c-gold" data-color="gold" onclick="selectGroupAvatarColor('gold')" aria-label="طلایی"></button>
+                    <button type="button" class="color-swatch avatar-c-cyan" data-color="cyan" onclick="selectGroupAvatarColor('cyan')" aria-label="فیروزه‌ای"></button>
+                </div>
+            </div>
+
+            <form id="edit-group-form" onsubmit="saveGroupProfile(event)">
+                <div class="profile-field">
+                    <label class="field-label" for="edit-group-name-input">نام گروه</label>
+                    <input type="text" id="edit-group-name-input" maxlength="40" placeholder="نام گروه" autocomplete="off" required>
+                </div>
+
+                <div class="profile-field">
+                    <label class="field-label" for="edit-group-desc-input">توضیحات گروه (اختیاری)</label>
+                    <input type="text" id="edit-group-desc-input" maxlength="120" placeholder="درباره گروه بنویسید..." autocomplete="off">
+                </div>
+
+                <div id="edit-group-error" class="auth-error hidden" role="alert"></div>
+
+                <div class="modal-actions">
+                    <button type="button" class="secondary-btn" onclick="closeEditGroupModal()">انصراف</button>
+                    <button type="submit" class="primary-btn" id="save-group-btn">ذخیره تغییرات</button>
+                </div>
+            </form>
+        </div>
     </div>
 
     <!-- پنجره ویرایش پروفایل من -->
@@ -261,7 +433,7 @@
         </div>
     </div>
 
-    <!-- پنجره مشاهده پروفایل مخاطب -->
+    <!-- پنجره مشاهده پروفایل و مدیریت مخاطب -->
     <div class="modal-overlay hidden" id="view-profile-modal" onclick="if (event.target === this) closeViewProfileModal();">
         <div class="glass-card modal-box profile-modal-box" role="dialog" aria-modal="true" aria-labelledby="view-profile-name">
             <div class="avatar profile-avatar-large" id="view-profile-avatar">U</div>
@@ -269,6 +441,12 @@
             <p class="view-profile-username" id="view-profile-username" dir="ltr">@username</p>
             <p class="view-profile-status" id="view-profile-status">● آنلاین</p>
             <div class="view-profile-bio" id="view-profile-bio"></div>
+
+            <div class="profile-manage-actions">
+                <button type="button" class="danger-btn" id="block-user-btn" onclick="toggleBlockActiveUser()">بلاک کردن کاربر</button>
+                <button type="button" class="secondary-btn remove-contact-btn" id="remove-contact-btn" onclick="removeActiveContact()">حذف از لیست مخاطبین</button>
+            </div>
+
             <div class="modal-actions">
                 <button type="button" class="secondary-btn" onclick="closeViewProfileModal()">بستن</button>
             </div>
