@@ -172,6 +172,20 @@
                 </button>
             </div>
 
+            <!-- نوار وضعیت پاسخ (ریپلای) -->
+            <div class="reply-banner hidden" id="reply-banner" role="status">
+                <div class="reply-banner-info">
+                    <span class="reply-banner-title" id="reply-banner-title">پاسخ به ...</span>
+                    <span class="reply-banner-preview" id="reply-banner-preview"></span>
+                </div>
+                <button type="button" class="icon-btn edit-cancel-btn" onclick="cancelReplyMessage()" title="لغو پاسخ" aria-label="لغو پاسخ">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
             <form class="chat-input-area" id="chat-form">
                 <button type="button" class="icon-btn" onclick="toggleEmojiPicker()" title="ایموجی" aria-label="ایموجی">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><line x1="9" y1="9" x2="9.01" y2="9"></line><line x1="15" y1="9" x2="15.01" y2="9"></line></svg>

@@ -13,6 +13,14 @@ const SYNTHETIC_EMAIL_DOMAIN = 'users.novachat.app';
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
 const URL_REGEX = /(https?:\/\/[^\s<>]+)/gi;
 const AVATAR_COLOR_KEYS = ['default', 'emerald', 'sunset', 'rose', 'gold', 'cyan'];
+const REACTION_OPTIONS = [
+    { key: 'heart', emoji: '❤️' },
+    { key: 'laugh', emoji: '😂' },
+    { key: 'fire', emoji: '🔥' },
+    { key: 'like', emoji: '👍' },
+    { key: 'wow', emoji: '😮' },
+    { key: 'pray', emoji: '🙏' }
+];
 const MIN_PASSWORD_LENGTH = 6;
 const MAX_MESSAGE_LENGTH = 4000;
 const MESSAGES_PAGE_SIZE = 100;
@@ -40,6 +48,9 @@ const lightboxEl = document.getElementById('image-lightbox');
 const lightboxImgEl = document.getElementById('lightbox-img');
 const editBannerEl = document.getElementById('edit-banner');
 const editBannerPreviewEl = document.getElementById('edit-banner-preview');
+const replyBannerEl = document.getElementById('reply-banner');
+const replyBannerTitleEl = document.getElementById('reply-banner-title');
+const replyBannerPreviewEl = document.getElementById('reply-banner-preview');
 const sendBtnEl = document.getElementById('send-btn');
 const sendIconEl = document.getElementById('send-icon');
 const saveEditIconEl = document.getElementById('save-edit-icon');
@@ -69,15 +80,21 @@ let searchRequestToken = 0;
 let unsubscribeContacts = null;
 let unsubscribeConnected = null;
 let unsubscribeMyProfile = null;
+let unsubscribeReactions = null;
+let unsubscribeReadStatus = null;
 let messageUnsubs = [];
 let activeRoomToken = 0;
 
 const messageElements = new Map();
 const messagesData = new Map();
+let roomReactionsMap = {};
+let openReactionPickerMsgId = null;
+let targetLastReadTs = 0;
+
 let editingMessageId = null;
+let replyingToMessage = null;
 let pendingDeleteMsgId = null;
 
-// پیش‌نویس ویرایش پروفایل
 let draftAvatarDataUrl = null;
 let draftAvatarColor = 'default';
 
@@ -413,9 +430,207 @@ window.closeImageLightbox = function () {
     lightboxImgEl.src = '';
 };
 
+// ریپلای (پاسخ به پیام)
+function startReplyMessage(msgId) {
+    const msg = messagesData.get(msgId);
+    if (!msg || !currentUser) return;
+
+    if (editingMessageId) {
+        cancelEditMessage();
+    }
+
+    const senderLabel = msg.senderName ? `@${msg.senderName}` : 'کاربر';
+    const rawPreview = typeof msg.text === 'string' && msg.text.trim().length > 0
+        ? msg.text.trim()
+        : '📷 تصویر';
+    const preview = rawPreview.length > 120 ? `${rawPreview.slice(0, 117)}...` : rawPreview;
+
+    replyingToMessage = {
+        id: msgId,
+        senderName: senderLabel.slice(0, 40),
+        preview
+    };
+
+    if (replyBannerTitleEl) replyBannerTitleEl.textContent = `پاسخ به ${replyingToMessage.senderName}`;
+    if (replyBannerPreviewEl) replyBannerPreviewEl.textContent = replyingToMessage.preview;
+    if (replyBannerEl) replyBannerEl.classList.remove('hidden');
+
+    messageInput.focus();
+}
+
+window.cancelReplyMessage = function () {
+    replyingToMessage = null;
+    if (replyBannerEl) replyBannerEl.classList.add('hidden');
+    if (replyBannerTitleEl) replyBannerTitleEl.textContent = '';
+    if (replyBannerPreviewEl) replyBannerPreviewEl.textContent = '';
+};
+
+function jumpToMessage(msgId) {
+    const el = messageElements.get(msgId);
+    if (!el) {
+        showChatNotice('پیام اصلی در این صفحه موجود نیست یا حذف شده است.', true, 2500);
+        return;
+    }
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.remove('msg-highlight');
+    void el.offsetWidth;
+    el.classList.add('msg-highlight');
+    setTimeout(() => {
+        el.classList.remove('msg-highlight');
+    }, 1400);
+}
+
+// ری‌اکشن ایموجی روی پیام‌ها
+function closeOpenReactionPicker() {
+    if (!openReactionPickerMsgId) return;
+    const prevEl = messageElements.get(openReactionPickerMsgId);
+    const picker = prevEl?.querySelector('.reaction-picker');
+    if (picker) picker.remove();
+    openReactionPickerMsgId = null;
+}
+
+function toggleReactionPicker(msgId) {
+    if (openReactionPickerMsgId === msgId) {
+        closeOpenReactionPicker();
+        return;
+    }
+    closeOpenReactionPicker();
+
+    const msgEl = messageElements.get(msgId);
+    if (!msgEl) return;
+
+    openReactionPickerMsgId = msgId;
+    const picker = document.createElement('div');
+    picker.className = 'reaction-picker';
+
+    REACTION_OPTIONS.forEach(({ key, emoji }) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = emoji;
+        btn.title = 'ثبت واکنش';
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleReaction(msgId, key);
+            closeOpenReactionPicker();
+        });
+        picker.appendChild(btn);
+    });
+
+    msgEl.appendChild(picker);
+}
+
+async function toggleReaction(msgId, reactionKey) {
+    if (!currentUser || !firebaseReady || !activeRoomId) return;
+    const hasReacted = Boolean(roomReactionsMap[msgId]?.[reactionKey]?.[currentUser.uid]);
+    const ref = fb.ref(db, `reactions/${activeRoomId}/${msgId}/${reactionKey}/${currentUser.uid}`);
+
+    try {
+        if (hasReacted) {
+            await fb.remove(ref);
+        } else {
+            await fb.set(ref, true);
+        }
+    } catch (err) {
+        console.error(err);
+        showChatNotice(
+            isPermissionDeniedError(err)
+                ? 'ثبت واکنش مجاز نیست. Rules جدید فایربیس را ثبت کنید.'
+                : 'خطا در ثبت واکنش ایموجی.'
+        );
+    }
+}
+
+function renderMessageReactions(msgId) {
+    const msgEl = messageElements.get(msgId);
+    if (!msgEl || !currentUser) return;
+
+    let container = msgEl.querySelector('.msg-reactions');
+    const msgReactions = roomReactionsMap[msgId] || {};
+
+    const pills = [];
+    REACTION_OPTIONS.forEach(({ key, emoji }) => {
+        const usersObj = msgReactions[key];
+        if (!usersObj || typeof usersObj !== 'object') return;
+        const uids = Object.keys(usersObj).filter((uid) => usersObj[uid] === true);
+        if (uids.length === 0) return;
+        pills.push({
+            key,
+            emoji,
+            count: uids.length,
+            isMine: uids.includes(currentUser.uid)
+        });
+    });
+
+    if (pills.length === 0) {
+        if (container) container.remove();
+        return;
+    }
+
+    if (!container) {
+        container = document.createElement('div');
+        container.className = 'msg-reactions';
+        const picker = msgEl.querySelector('.reaction-picker');
+        if (picker) {
+            msgEl.insertBefore(container, picker);
+        } else {
+            msgEl.appendChild(container);
+        }
+    }
+
+    container.textContent = '';
+    pills.forEach(({ key, emoji, count, isMine }) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `reaction-pill${isMine ? ' active' : ''}`;
+        btn.textContent = `${emoji} ${count.toLocaleString('fa-IR')}`;
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleReaction(msgId, key);
+        });
+        container.appendChild(btn);
+    });
+}
+
+function renderAllRoomReactions() {
+    messageElements.forEach((_, msgId) => {
+        renderMessageReactions(msgId);
+    });
+}
+
+// تیک دوم (دیده شدن پیام)
+function markCurrentRoomAsRead() {
+    if (!currentUser || !firebaseReady || activeRoomId === 'general' || !activeTargetUser) return;
+    if (document.visibilityState !== 'visible') return;
+    fb.set(fb.ref(db, `readStatus/${activeRoomId}/${currentUser.uid}`), fb.serverTimestamp()).catch(() => {});
+}
+
+function applyCheckmarkState(checkEl, msg) {
+    if (!checkEl) return;
+    const isPrivate = activeRoomId !== 'general';
+    const isSeen = isPrivate && typeof msg.timestamp === 'number' && targetLastReadTs >= msg.timestamp;
+
+    checkEl.textContent = isSeen ? '✓✓' : '✓';
+    checkEl.classList.toggle('seen', isSeen);
+    checkEl.title = isSeen ? 'دیده شد' : 'ارسال شد';
+}
+
+function updateSentMessagesReadState() {
+    if (!currentUser) return;
+    messageElements.forEach((msgEl, msgId) => {
+        const msg = messagesData.get(msgId);
+        if (!msg || msg.senderUid !== currentUser.uid) return;
+        const checkEl = msgEl.querySelector('.msg-check');
+        applyCheckmarkState(checkEl, msg);
+    });
+}
+
 function startEditMessage(msgId) {
     const msg = messagesData.get(msgId);
     if (!msg || !currentUser || msg.senderUid !== currentUser.uid || typeof msg.text !== 'string') return;
+
+    if (replyingToMessage) {
+        cancelReplyMessage();
+    }
 
     if (editingMessageId && messageElements.has(editingMessageId)) {
         messageElements.get(editingMessageId).classList.remove('editing-active');
@@ -612,8 +827,21 @@ function clearMessageListeners() {
         } catch (_) {}
     });
     messageUnsubs = [];
+
+    if (unsubscribeReactions) {
+        unsubscribeReactions();
+        unsubscribeReactions = null;
+    }
+    if (unsubscribeReadStatus) {
+        unsubscribeReadStatus();
+        unsubscribeReadStatus = null;
+    }
+
+    closeOpenReactionPicker();
     messageElements.clear();
     messagesData.clear();
+    roomReactionsMap = {};
+    targetLastReadTs = 0;
 }
 
 function cleanupListeners() {
@@ -641,6 +869,7 @@ function cleanupListeners() {
 
 function resetToAuthScreen() {
     cancelEditMessage();
+    cancelReplyMessage();
     closeDeleteModal();
     closeProfileModal();
     closeViewProfileModal();
@@ -956,6 +1185,7 @@ function enterApp() {
 window.logout = async function () {
     const userToOffline = currentUser;
     cancelEditMessage();
+    cancelReplyMessage();
     closeDeleteModal();
     closeProfileModal();
     closeViewProfileModal();
@@ -1284,7 +1514,31 @@ function createActionIconButton(type, title, onClick) {
     svg.setAttribute('stroke-linejoin', 'round');
     svg.setAttribute('aria-hidden', 'true');
 
-    if (type === 'edit') {
+    if (type === 'reply') {
+        const p1 = document.createElementNS(svgNS, 'polyline');
+        p1.setAttribute('points', '9 17 4 12 9 7');
+        const p2 = document.createElementNS(svgNS, 'path');
+        p2.setAttribute('d', 'M20 18v-2a4 4 0 0 0-4-4H4');
+        svg.append(p1, p2);
+    } else if (type === 'react') {
+        const c = document.createElementNS(svgNS, 'circle');
+        c.setAttribute('cx', '12');
+        c.setAttribute('cy', '12');
+        c.setAttribute('r', '10');
+        const p1 = document.createElementNS(svgNS, 'path');
+        p1.setAttribute('d', 'M8 14s1.5 2 4 2 4-2 4-2');
+        const l1 = document.createElementNS(svgNS, 'line');
+        l1.setAttribute('x1', '9');
+        l1.setAttribute('y1', '9');
+        l1.setAttribute('x2', '9.01');
+        l1.setAttribute('y2', '9');
+        const l2 = document.createElementNS(svgNS, 'line');
+        l2.setAttribute('x1', '15');
+        l2.setAttribute('y1', '9');
+        l2.setAttribute('x2', '15.01');
+        l2.setAttribute('y2', '9');
+        svg.append(c, p1, l1, l2);
+    } else if (type === 'edit') {
         const p1 = document.createElementNS(svgNS, 'path');
         p1.setAttribute('d', 'M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7');
         const p2 = document.createElementNS(svgNS, 'path');
@@ -1322,6 +1576,28 @@ function renderMessageContent(msgDiv, msgId, msg, isInitial) {
         msgDiv.appendChild(senderEl);
     }
 
+    if (msg.replyTo && typeof msg.replyTo.id === 'string') {
+        const quoteEl = document.createElement('div');
+        quoteEl.className = 'msg-reply-quote';
+        quoteEl.title = 'رفتن به پیام اصلی';
+        quoteEl.addEventListener('click', (e) => {
+            e.stopPropagation();
+            jumpToMessage(msg.replyTo.id);
+        });
+
+        const quoteSender = document.createElement('span');
+        quoteSender.className = 'msg-reply-sender';
+        quoteSender.setAttribute('dir', 'ltr');
+        quoteSender.textContent = msg.replyTo.senderName || 'کاربر';
+
+        const quoteText = document.createElement('span');
+        quoteText.className = 'msg-reply-text';
+        quoteText.textContent = msg.replyTo.preview || '';
+
+        quoteEl.append(quoteSender, quoteText);
+        msgDiv.appendChild(quoteEl);
+    }
+
     const hasText = typeof msg.text === 'string' && msg.text.length > 0;
     if (hasText) {
         const textEl = document.createElement('p');
@@ -1351,10 +1627,17 @@ function renderMessageContent(msgDiv, msgId, msg, isInitial) {
     const footerEl = document.createElement('div');
     footerEl.className = 'msg-footer';
 
-    if (isMine) {
-        const actionsEl = document.createElement('div');
-        actionsEl.className = 'msg-actions';
+    const actionsEl = document.createElement('div');
+    actionsEl.className = 'msg-actions';
 
+    actionsEl.appendChild(
+        createActionIconButton('reply', 'پاسخ (ریپلای)', () => startReplyMessage(msgId))
+    );
+    actionsEl.appendChild(
+        createActionIconButton('react', 'واکنش ایموجی', () => toggleReactionPicker(msgId))
+    );
+
+    if (isMine) {
         if (hasText) {
             actionsEl.appendChild(
                 createActionIconButton('edit', 'ویرایش پیام', () => startEditMessage(msgId))
@@ -1363,8 +1646,8 @@ function renderMessageContent(msgDiv, msgId, msg, isInitial) {
         actionsEl.appendChild(
             createActionIconButton('delete', 'حذف پیام', () => openDeleteModal(msgId))
         );
-        footerEl.appendChild(actionsEl);
     }
+    footerEl.appendChild(actionsEl);
 
     const metaEl = document.createElement('div');
     metaEl.className = 'msg-meta';
@@ -1382,13 +1665,15 @@ function renderMessageContent(msgDiv, msgId, msg, isInitial) {
 
     if (isMine) {
         const checkEl = document.createElement('span');
-        checkEl.textContent = '✓';
-        checkEl.title = 'ثبت‌شده در سرور';
+        checkEl.className = 'msg-check';
+        applyCheckmarkState(checkEl, msg);
         metaEl.appendChild(checkEl);
     }
 
     footerEl.appendChild(metaEl);
     msgDiv.appendChild(footerEl);
+
+    renderMessageReactions(msgId);
 }
 
 function createMessageElement(msgId, msg, isInitial) {
@@ -1408,6 +1693,7 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
     if (!currentUser) return;
 
     cancelEditMessage();
+    cancelReplyMessage();
     closeDeleteModal();
 
     activeRoomId = roomId;
@@ -1448,6 +1734,32 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
     const requestToken = ++activeRoomToken;
     chatMessages.textContent = '';
 
+    // شنونده ری‌اکشن‌های همین اتاق
+    unsubscribeReactions = fb.onValue(
+        fb.ref(db, `reactions/${roomId}`),
+        (snap) => {
+            if (requestToken !== activeRoomToken || !currentUser) return;
+            roomReactionsMap = snap.val() || {};
+            renderAllRoomReactions();
+        },
+        () => {}
+    );
+
+    // شنونده وضعیت دیده شدن پیام‌ها (تیک دوم) در چت خصوصی
+    if (roomId !== 'general' && targetUser && targetUser.uid) {
+        markCurrentRoomAsRead();
+        unsubscribeReadStatus = fb.onValue(
+            fb.ref(db, `readStatus/${roomId}/${targetUser.uid}`),
+            (snap) => {
+                if (requestToken !== activeRoomToken || !currentUser) return;
+                const val = snap.val();
+                targetLastReadTs = typeof val === 'number' ? val : 0;
+                updateSentMessagesReadState();
+            },
+            () => {}
+        );
+    }
+
     const messagesQuery = fb.query(
         fb.ref(db, `messages/${roomId}`),
         fb.orderByChild('timestamp'),
@@ -1472,6 +1784,7 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
                 const { msgDiv } = createMessageElement(msgId, msg, true);
                 messageElements.set(msgId, msgDiv);
                 chatMessages.appendChild(msgDiv);
+                renderMessageReactions(msgId);
             });
             scrollToBottom(false);
         }
@@ -1497,6 +1810,11 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
             const { msgDiv, isMine } = createMessageElement(msgId, msg, false);
             messageElements.set(msgId, msgDiv);
             chatMessages.appendChild(msgDiv);
+            renderMessageReactions(msgId);
+
+            if (!isMine && activeRoomId !== 'general') {
+                markCurrentRoomAsRead();
+            }
 
             if (isMine || follow) {
                 scrollToBottom(true);
@@ -1538,6 +1856,9 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
             if (editingMessageId === msgId) {
                 cancelEditMessage();
             }
+            if (replyingToMessage?.id === msgId) {
+                cancelReplyMessage();
+            }
             if (pendingDeleteMsgId === msgId) {
                 closeDeleteModal();
             }
@@ -1578,17 +1899,23 @@ chatForm.addEventListener('submit', async function (e) {
             });
             cancelEditMessage();
         } else {
-            await fb.push(fb.ref(db, `messages/${activeRoomId}`), {
+            const payload = {
                 text: text,
                 senderUid: currentUser.uid,
                 senderKey: currentUser.key,
                 senderName: currentUser.username,
                 time: getCurrentTime(),
                 timestamp: fb.serverTimestamp()
-            });
+            };
+            if (replyingToMessage) {
+                payload.replyTo = { ...replyingToMessage };
+            }
+
+            await fb.push(fb.ref(db, `messages/${activeRoomId}`), payload);
             if (activeRoomId !== 'general' && activeTargetUser) {
                 syncPrivateChatContacts(activeTargetUser);
             }
+            cancelReplyMessage();
             messageInput.value = '';
         }
     } catch (err) {
@@ -1674,17 +2001,23 @@ async function processAndSendImageFile(file) {
 
     try {
         const compressedDataUrl = await compressImageForChat(file);
-        await fb.push(fb.ref(db, `messages/${activeRoomId}`), {
+        const payload = {
             image: compressedDataUrl,
             senderUid: currentUser.uid,
             senderKey: currentUser.key,
             senderName: currentUser.username,
             time: getCurrentTime(),
             timestamp: fb.serverTimestamp()
-        });
+        };
+        if (replyingToMessage) {
+            payload.replyTo = { ...replyingToMessage };
+        }
+
+        await fb.push(fb.ref(db, `messages/${activeRoomId}`), payload);
         if (activeRoomId !== 'general' && activeTargetUser) {
             syncPrivateChatContacts(activeTargetUser);
         }
+        cancelReplyMessage();
         hideChatNotice();
     } catch (err) {
         console.error(err);
@@ -1720,9 +2053,14 @@ messageInput.addEventListener('paste', (event) => {
     }
 });
 
-// به‌روزرسانی زنده حرف اول آواتار هنگام تایپ نام نمایشی در مودال پروفایل
 document.getElementById('profile-displayname-input')?.addEventListener('input', () => {
     updateProfilePreviewUI();
+});
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+        markCurrentRoomAsRead();
+    }
 });
 
 window.toggleEmojiPicker = function () {
@@ -1787,6 +2125,9 @@ window.findAndStartChat = async function () {
 };
 
 document.addEventListener('click', (event) => {
+    if (openReactionPickerMsgId && !event.target.closest('.reaction-picker')) {
+        closeOpenReactionPicker();
+    }
     if (emojiPicker.classList.contains('hidden')) return;
     const clickedInsidePicker = emojiPicker.contains(event.target);
     const clickedToggleBtn = event.target.closest('button[onclick="toggleEmojiPicker()"]');
@@ -1797,6 +2138,10 @@ document.addEventListener('click', (event) => {
 
 document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
+    if (openReactionPickerMsgId) {
+        closeOpenReactionPicker();
+        return;
+    }
     if (lightboxEl && !lightboxEl.classList.contains('hidden')) {
         closeImageLightbox();
         return;
@@ -1816,11 +2161,16 @@ document.addEventListener('keydown', (event) => {
     const modal = document.getElementById('new-chat-modal');
     if (!modal.classList.contains('hidden')) {
         closeNewChatModal();
+        return;
     }
     if (!emojiPicker.classList.contains('hidden')) {
         emojiPicker.classList.add('hidden');
+        return;
     }
     if (editingMessageId) {
         cancelEditMessage();
+    }
+    if (replyingToMessage) {
+        cancelReplyMessage();
     }
 });

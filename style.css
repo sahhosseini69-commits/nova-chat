@@ -1279,3 +1279,205 @@ input[type="password"]:focus {
     color: #cbd5e1;
     word-wrap: break-word;
 }
+/* نوار ریپلای بالای کادر تایپ */
+.reply-banner {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 16px;
+    background: rgba(139, 92, 246, 0.12);
+    border-top: 1px solid rgba(167, 139, 250, 0.35);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+.reply-banner-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border-right: 3px solid #a78bfa;
+    padding-right: 10px;
+}
+
+.reply-banner-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #c4b5fd;
+}
+
+.reply-banner-preview {
+    font-size: 12.5px;
+    color: #cbd5e1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* باکس نقل‌قول ریپلای داخل حباب پیام */
+.msg-reply-quote {
+    background: rgba(2, 6, 23, 0.35);
+    border-right: 3px solid #38bdf8;
+    border-radius: 10px;
+    padding: 6px 10px;
+    margin-bottom: 6px;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.sent .msg-reply-quote {
+    background: rgba(255, 255, 255, 0.14);
+    border-right-color: #e0f2fe;
+}
+
+.msg-reply-quote:hover {
+    background: rgba(255, 255, 255, 0.22);
+}
+
+.msg-reply-sender {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    color: #7dd3fc;
+    margin-bottom: 2px;
+}
+
+.sent .msg-reply-sender {
+    color: #e0f2fe;
+}
+
+.msg-reply-text {
+    display: block;
+    font-size: 12px;
+    opacity: 0.85;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 240px;
+}
+
+.message.msg-highlight {
+    box-shadow: 0 0 0 3px #38bdf8, 0 0 26px rgba(56, 189, 248, 0.55) !important;
+}
+
+/* ری‌اکشن ایموجی زیر پیام‌ها */
+.msg-reactions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 6px;
+}
+
+.reaction-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(2, 6, 23, 0.35);
+    color: #f8fafc;
+    font-size: 12px;
+    cursor: pointer;
+    transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.reaction-pill:hover {
+    transform: scale(1.06);
+    background: rgba(255, 255, 255, 0.18);
+}
+
+.reaction-pill.active {
+    background: rgba(56, 189, 248, 0.28);
+    border-color: rgba(125, 211, 252, 0.75);
+}
+
+.reaction-picker {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(9, 13, 24, 0.96);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.65);
+    width: fit-content;
+}
+
+.reaction-picker button {
+    background: transparent;
+    border: none;
+    font-size: 17px;
+    padding: 2px 4px;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: transform 0.14s ease;
+}
+
+.reaction-picker button:hover {
+    transform: scale(1.28);
+}
+
+/* تیک دیده شدن پیام */
+.msg-check {
+    font-size: 11px;
+    letter-spacing: -2px;
+    margin-right: 2px;
+}
+
+.msg-check.seen {
+    color: #7dd3fc;
+    text-shadow: 0 0 8px rgba(125, 211, 252, 0.6);
+}
+
+/* بهینه‌سازی لمسی و ریسپانسیو برای قابلیت‌های جدید (موبایل و PC) */
+.msg-reply-text {
+    max-width: 100%;
+}
+
+.reaction-picker {
+    flex-wrap: wrap;
+    max-width: 100%;
+}
+
+@media (hover: none), (max-width: 768px) {
+    .msg-actions {
+        opacity: 1;
+        gap: 6px;
+    }
+
+    .msg-action-btn {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+    }
+
+    .reaction-pill {
+        padding: 4px 10px;
+        font-size: 13px;
+    }
+
+    .reaction-picker {
+        padding: 6px 10px;
+        gap: 6px;
+    }
+
+    .reaction-picker button {
+        font-size: 20px;
+        padding: 4px 6px;
+    }
+
+    .edit-banner,
+    .reply-banner {
+        padding: 8px 12px;
+    }
+
+    .modal-box {
+        max-height: 88dvh;
+        overflow-y: auto;
+        padding: 22px 18px;
+    }
+}
