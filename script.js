@@ -11,6 +11,7 @@ const firebaseConfig = {
 
 const SYNTHETIC_EMAIL_DOMAIN = 'users.novachat.app';
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
+const URL_REGEX = /(https?:\/\/[^\s<>]+)/gi;
 const MIN_PASSWORD_LENGTH = 6;
 const MAX_MESSAGE_LENGTH = 4000;
 const MESSAGES_PAGE_SIZE = 100;
@@ -32,6 +33,8 @@ const searchChatInput = document.getElementById('search-chat');
 const emojiPicker = document.getElementById('emoji-picker');
 const myStatusEl = document.querySelector('.my-profile .online-text');
 const sectionLabelEl = document.querySelector('.section-label');
+const lightboxEl = document.getElementById('image-lightbox');
+const lightboxImgEl = document.getElementById('lightbox-img');
 
 let db = null;
 let auth = null;
@@ -75,12 +78,11 @@ function hideAuthError() {
     authErrorEl.classList.add('hidden');
 }
 
-function showChatNotice(msg) {
+function showChatNotice(msg, isInfo = false, duration = 4500) {
     let notice = document.getElementById('chat-notice');
     if (!notice) {
         notice = document.createElement('div');
         notice.id = 'chat-notice';
-        notice.className = 'auth-error';
         notice.setAttribute('role', 'alert');
         notice.style.position = 'absolute';
         notice.style.top = '72px';
@@ -90,14 +92,54 @@ function showChatNotice(msg) {
         chatMain.appendChild(notice);
     }
 
+    notice.className = isInfo ? 'auth-error chat-info-notice' : 'auth-error';
     notice.textContent = msg;
     notice.classList.remove('hidden');
 
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-        notice.classList.add('hidden');
-    }, 4500);
+    if (duration > 0) {
+        toastTimer = setTimeout(() => {
+            notice.classList.add('hidden');
+        }, duration);
+    }
 }
+
+function hideChatNotice() {
+    const notice = document.getElementById('chat-notice');
+    if (notice) notice.classList.add('hidden');
+    if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+    }
+}
+
+window.togglePasswordVisibility = function () {
+    const passwordInput = document.getElementById('password-input');
+    const eyeOpen = document.getElementById('eye-open-icon');
+    const eyeClosed = document.getElementById('eye-closed-icon');
+    const toggleBtn = document.getElementById('password-toggle-btn');
+    if (!passwordInput || !eyeOpen || !eyeClosed) return;
+
+    const isHidden = passwordInput.type === 'password';
+    passwordInput.type = isHidden ? 'text' : 'password';
+    eyeOpen.classList.toggle('hidden', isHidden);
+    eyeClosed.classList.toggle('hidden', !isHidden);
+    if (toggleBtn) {
+        toggleBtn.title = isHidden ? 'مخفی کردن رمز عبور' : 'نمایش رمز عبور';
+    }
+};
+
+function openImageLightbox(src) {
+    if (!lightboxEl || !lightboxImgEl || !isValidImageDataUrl(src)) return;
+    lightboxImgEl.src = src;
+    lightboxEl.classList.remove('hidden');
+}
+
+window.closeImageLightbox = function () {
+    if (!lightboxEl || !lightboxImgEl) return;
+    lightboxEl.classList.add('hidden');
+    lightboxImgEl.src = '';
+};
 
 function normalizeUsername(raw) {
     return (raw || '').trim().replace(/^@/, '');
@@ -130,6 +172,46 @@ function isPermissionDeniedError(err) {
 
 function getCurrentTime() {
     return new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function formatLastSeen(ts) {
+    if (typeof ts !== 'number' || !Number.isFinite(ts) || ts <= 0) {
+        return 'آفلاین';
+    }
+
+    const now = Date.now();
+    const diffMs = Math.max(0, now - ts);
+    const diffMin = Math.floor(diffMs / 60000);
+
+    if (diffMin < 1) return 'آخرین بازدید لحظاتی پیش';
+    if (diffMin < 60) return `آخرین بازدید ${diffMin.toLocaleString('fa-IR')} دقیقه پیش`;
+
+    const seenDate = new Date(ts);
+    const today = new Date(now);
+    const timeStr = seenDate.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+
+    const isSameDay =
+        seenDate.getFullYear() === today.getFullYear() &&
+        seenDate.getMonth() === today.getMonth() &&
+        seenDate.getDate() === today.getDate();
+
+    if (isSameDay) {
+        return `آخرین بازدید امروز ${timeStr}`;
+    }
+
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    const isYesterday =
+        seenDate.getFullYear() === yesterday.getFullYear() &&
+        seenDate.getMonth() === yesterday.getMonth() &&
+        seenDate.getDate() === yesterday.getDate();
+
+    if (isYesterday) {
+        return `آخرین بازدید دیروز ${timeStr}`;
+    }
+
+    const dateStr = seenDate.toLocaleDateString('fa-IR', { month: 'short', day: 'numeric' });
+    return `آخرین بازدید ${dateStr} ساعت ${timeStr}`;
 }
 
 function setSubmitLoading(isLoading) {
@@ -196,6 +278,8 @@ function cleanupListeners() {
 
 function resetToAuthScreen() {
     cleanupListeners();
+    closeImageLightbox();
+    hideChatNotice();
     currentUser = null;
     enteringUid = null;
     contactsMap = {};
@@ -375,7 +459,6 @@ registerForm.addEventListener('submit', async function (e) {
 function syncContactStatusListeners() {
     const activeKeys = new Set(Object.keys(contactsMap));
 
-    // حذف شنونده مخاطبینی که دیگر در لیست نیستند
     for (const [key, unsub] of contactStatusUnsubs.entries()) {
         if (!activeKeys.has(key)) {
             unsub();
@@ -384,7 +467,6 @@ function syncContactStatusListeners() {
         }
     }
 
-    // اضافه کردن شنونده برای مخاطبین جدید
     activeKeys.forEach((contactKey) => {
         if (contactStatusUnsubs.has(contactKey)) return;
 
@@ -475,7 +557,6 @@ function enterApp() {
         }
     });
 
-    // دریافت فقط مخاطبین خود کاربر (نه همه کاربران سایت)
     unsubscribeContacts = fb.onValue(
         fb.ref(db, `contacts/${currentUser.uid}`),
         (snapshot) => {
@@ -502,7 +583,6 @@ window.logout = async function () {
         if (userToOffline && firebaseReady && auth?.currentUser) {
             const myStatusRef = fb.ref(db, `users/${userToOffline.key}/online`);
             const myLastSeenRef = fb.ref(db, `users/${userToOffline.key}/lastSeen`);
-            // حداکثر ۲ ثانیه منتظر سرور می‌ماند تا در قطعی اینترنت گیر نکند
             await Promise.race([
                 Promise.allSettled([
                     fb.onDisconnect(myStatusRef).cancel(),
@@ -589,6 +669,7 @@ function renderUsersList(filterText = '') {
                 ...contact,
                 username: liveProfile?.username || contact.username,
                 online: liveProfile?.online === true,
+                lastSeen: liveProfile?.lastSeen ?? null,
                 updatedAt: typeof contact.updatedAt === 'number' ? contact.updatedAt : 0
             };
         })
@@ -627,7 +708,7 @@ function renderUsersList(filterText = '') {
         const preview = document.createElement('div');
         preview.className = 'chat-item-preview';
         preview.style.color = isOnline ? '#10b981' : '#64748b';
-        preview.textContent = isOnline ? 'آنلاین' : 'آفلاین';
+        preview.textContent = isOnline ? 'آنلاین' : formatLastSeen(user.lastSeen);
 
         info.append(top, preview);
         item.append(avatarWrapper, info);
@@ -749,7 +830,7 @@ function updateActiveHeaderStatus() {
         activeTargetUser = freshUser;
         const isOnline = freshUser.online === true;
         const statusEl = document.getElementById('active-chat-status');
-        statusEl.textContent = isOnline ? '● آنلاین' : 'آفلاین';
+        statusEl.textContent = isOnline ? '● آنلاین' : formatLastSeen(freshUser.lastSeen);
         statusEl.style.color = isOnline ? '#10b981' : '#94a3b8';
     }
 }
@@ -778,6 +859,25 @@ function scrollToBottom(smooth = true) {
     });
 }
 
+function renderTextWithLinks(container, text) {
+    const parts = text.split(URL_REGEX);
+    parts.forEach((part) => {
+        if (!part) return;
+        if (/^https?:\/\//i.test(part)) {
+            const link = document.createElement('a');
+            link.className = 'msg-link';
+            link.href = part;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.setAttribute('dir', 'ltr');
+            link.textContent = part;
+            container.appendChild(link);
+        } else {
+            container.appendChild(document.createTextNode(part));
+        }
+    });
+}
+
 function createMessageElement(msg, isInitial) {
     const isMine = msg.senderUid === currentUser.uid;
     const msgDiv = document.createElement('div');
@@ -797,7 +897,7 @@ function createMessageElement(msg, isInitial) {
 
     if (typeof msg.text === 'string' && msg.text.length > 0) {
         const textEl = document.createElement('p');
-        textEl.textContent = msg.text;
+        renderTextWithLinks(textEl, msg.text);
         msgDiv.appendChild(textEl);
     }
 
@@ -806,8 +906,10 @@ function createMessageElement(msg, isInitial) {
         const imgEl = document.createElement('img');
         imgEl.src = msg.image;
         imgEl.alt = 'تصویر ارسالی';
+        imgEl.title = 'برای بزرگ‌نمایی کلیک کنید';
         imgEl.loading = 'lazy';
         imgEl.decoding = 'async';
+        imgEl.addEventListener('click', () => openImageLightbox(msg.image));
         imgEl.addEventListener(
             'load',
             () => {
@@ -855,9 +957,11 @@ async function selectRoom(roomId, targetUser, openMobileView = true) {
     } else {
         document.getElementById('active-chat-title').textContent = `@${targetUser.username}`;
         document.getElementById('active-chat-avatar').textContent = targetUser.username.charAt(0).toUpperCase();
-        const isOnline = (contactProfilesMap[targetUser.key]?.online ?? targetUser.online) === true;
+        const liveProfile = contactProfilesMap[targetUser.key];
+        const isOnline = (liveProfile?.online ?? targetUser.online) === true;
+        const lastSeen = liveProfile?.lastSeen ?? targetUser.lastSeen;
         const statusEl = document.getElementById('active-chat-status');
-        statusEl.textContent = isOnline ? '● آنلاین' : 'آفلاین';
+        statusEl.textContent = isOnline ? '● آنلاین' : formatLastSeen(lastSeen);
         statusEl.style.color = isOnline ? '#10b981' : '#94a3b8';
     }
 
@@ -1021,9 +1125,7 @@ async function compressImageForChat(file) {
     return compressed;
 }
 
-window.sendImage = async function (event) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
+async function processAndSendImageFile(file) {
     if (!file || !currentUser || !firebaseReady) return;
 
     if (!file.type.startsWith('image/')) {
@@ -1035,6 +1137,8 @@ window.sendImage = async function (event) {
         showChatNotice('حجم فایل انتخاب‌شده خیلی زیاد است (حداکثر ۱۵ مگابایت).');
         return;
     }
+
+    showChatNotice('در حال فشرده‌سازی و ارسال تصویر...', true, 0);
 
     try {
         const compressedDataUrl = await compressImageForChat(file);
@@ -1049,6 +1153,7 @@ window.sendImage = async function (event) {
         if (activeRoomId !== 'general' && activeTargetUser) {
             syncPrivateChatContacts(activeTargetUser);
         }
+        hideChatNotice();
     } catch (err) {
         console.error(err);
         if (err?.message === 'IMAGE_TOO_LARGE') {
@@ -1059,7 +1164,30 @@ window.sendImage = async function (event) {
             showChatNotice('خطا در پردازش یا ارسال تصویر.');
         }
     }
+}
+
+window.sendImage = async function (event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    await processAndSendImageFile(file);
 };
+
+// امکان پیست مستقیم عکس از کلیپ‌بورد (Ctrl + V) در کادر تایپ
+messageInput.addEventListener('paste', (event) => {
+    const items = event.clipboardData?.items;
+    if (!items) return;
+
+    for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (file) {
+                event.preventDefault();
+                processAndSendImageFile(file);
+                break;
+            }
+        }
+    }
+});
 
 window.toggleEmojiPicker = function () {
     emojiPicker.classList.toggle('hidden');
@@ -1133,6 +1261,10 @@ document.addEventListener('click', (event) => {
 
 document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
+    if (lightboxEl && !lightboxEl.classList.contains('hidden')) {
+        closeImageLightbox();
+        return;
+    }
     const modal = document.getElementById('new-chat-modal');
     if (!modal.classList.contains('hidden')) {
         closeNewChatModal();

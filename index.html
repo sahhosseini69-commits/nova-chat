@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="description" content="پیام‌رسان آنلاین و سریع نوا چت">
     <meta name="theme-color" content="#020306">
     <meta name="mobile-web-app-capable" content="yes">
@@ -52,7 +52,7 @@
                     required
                 >
             </div>
-            <div class="input-group">
+            <div class="input-group password-group">
                 <input
                     type="password"
                     id="password-input"
@@ -61,6 +61,24 @@
                     autocomplete="current-password"
                     required
                 >
+                <button
+                    type="button"
+                    class="password-toggle-btn"
+                    id="password-toggle-btn"
+                    onclick="togglePasswordVisibility()"
+                    title="نمایش رمز عبور"
+                    aria-label="نمایش یا مخفی کردن رمز عبور"
+                >
+                    <svg id="eye-open-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                        <circle cx="12" cy="12" r="3"></circle>
+                    </svg>
+                    <svg id="eye-closed-icon" class="hidden" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                        <line x1="1" y1="1" x2="23" y2="23"></line>
+                    </svg>
+                </button>
             </div>
 
             <div id="auth-error" class="auth-error hidden" role="alert"></div>
@@ -98,7 +116,7 @@
                 <input type="text" id="search-chat" placeholder="جستجوی یوزرنیم..." oninput="filterUsers()" autocomplete="off" aria-label="جستجوی یوزرنیم">
             </div>
 
-            <div class="section-label">گفتگوها و کاربران آنلاین</div>
+            <div class="section-label">گفتگوها و مخاطبین من</div>
             <div class="chat-list" id="chat-list"></div>
         </aside>
 
@@ -139,7 +157,7 @@
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><line x1="9" y1="9" x2="9.01" y2="9"></line><line x1="15" y1="9" x2="15.01" y2="9"></line></svg>
                 </button>
 
-                <label class="icon-btn" title="ارسال تصویر" aria-label="ارسال تصویر" style="cursor: pointer;">
+                <label class="icon-btn" title="ارسال تصویر (یا پیست با Ctrl+V)" aria-label="ارسال تصویر" style="cursor: pointer;">
                     <input type="file" id="image-input" accept="image/*" hidden onchange="sendImage(event)">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
                 </label>
@@ -181,6 +199,17 @@
                 </div>
             </form>
         </div>
+    </div>
+
+    <!-- پنجره بزرگ‌نمایی تصاویر (Lightbox) -->
+    <div class="lightbox-overlay hidden" id="image-lightbox" onclick="if (event.target === this) closeImageLightbox();" role="dialog" aria-modal="true" aria-label="نمایش بزرگ تصویر">
+        <button type="button" class="lightbox-close" onclick="closeImageLightbox()" title="بستن" aria-label="بستن تصویر">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+        </button>
+        <img id="lightbox-img" src="" alt="نمای بزرگ تصویر">
     </div>
 
     <script src="./script.js" defer></script>

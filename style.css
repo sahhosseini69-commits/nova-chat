@@ -6,15 +6,20 @@
     -webkit-tap-highlight-color: transparent;
 }
 
+html,
+body {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+}
+
 body {
     background-color: #020306;
     color: #f8fafc;
     display: flex;
     justify-content: center;
     align-items: center;
-    height: 100vh;
-    height: 100dvh;
-    overflow: hidden;
     position: relative;
 }
 
@@ -143,6 +148,37 @@ label.icon-btn:focus-within {
     gap: 15px;
 }
 
+.password-group {
+    position: relative;
+}
+
+.password-group input {
+    padding-right: 46px;
+}
+
+.password-toggle-btn {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    transform: translateY(-50%);
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: #94a3b8;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.password-toggle-btn:hover {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.1);
+}
+
 input[type="text"],
 input[type="password"] {
     width: 100%;
@@ -208,6 +244,13 @@ input[type="password"]:focus {
     border-radius: 12px;
     text-align: center;
     animation: shakeError 0.35s ease-in-out;
+}
+
+.chat-info-notice {
+    background: rgba(14, 165, 233, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #bae6fd;
+    animation: none;
 }
 
 @keyframes shakeError {
@@ -450,7 +493,6 @@ input[type="password"]:focus {
     background: radial-gradient(circle at 20% 20%, #091124 0%, #03050a 70%, #010204 100%);
 }
 
-/* هاله نوری متحرک داخل محیط چت */
 .chat-main::before {
     content: "";
     position: absolute;
@@ -569,10 +611,6 @@ input[type="password"]:focus {
     will-change: transform, opacity;
 }
 
-.message.sending {
-    opacity: 0.65;
-}
-
 .sent {
     background: linear-gradient(135deg, rgba(2, 132, 199, 0.92), rgba(79, 70, 229, 0.92));
     color: #ffffff;
@@ -627,6 +665,17 @@ input[type="password"]:focus {
     white-space: pre-wrap;
 }
 
+.msg-link {
+    color: #7dd3fc;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    word-break: break-all;
+}
+
+.sent .msg-link {
+    color: #e0f2fe;
+}
+
 .message img {
     display: block;
     max-width: 100%;
@@ -637,6 +686,12 @@ input[type="password"]:focus {
     border-radius: 14px;
     margin-top: 4px;
     border: 1px solid rgba(255, 255, 255, 0.1);
+    cursor: zoom-in;
+    transition: opacity 0.18s ease;
+}
+
+.message img:hover {
+    opacity: 0.92;
 }
 
 .msg-footer {
@@ -789,12 +844,58 @@ input[type="password"]:focus {
     background: rgba(255, 255, 255, 0.1);
 }
 
+/* پنجره بزرگ‌نمایی تصاویر (Lightbox) */
+.lightbox-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 3, 8, 0.92);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    z-index: 80;
+    animation: fadeInScale 0.2s ease-out;
+}
+
+.lightbox-overlay img {
+    max-width: 94vw;
+    max-height: 88dvh;
+    border-radius: 14px;
+    object-fit: contain;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.lightbox-close {
+    position: fixed;
+    top: max(16px, env(safe-area-inset-top));
+    left: 16px;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(15, 23, 42, 0.85);
+    color: #f8fafc;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.lightbox-close:hover {
+    background: rgba(239, 68, 68, 0.85);
+    transform: scale(1.05);
+}
+
 @keyframes fadeInScale {
     from { opacity: 0; transform: scale(0.96); }
     to { opacity: 1; transform: scale(1); }
 }
 
-/* بهینه‌سازی اختصاصی برای صفحه گوشی (موبایل) */
+/* بهینه‌سازی اختصاصی و تمام‌صفحه برای موبایل */
 @media (max-width: 768px) {
     .bg-orb {
         filter: blur(75px);
@@ -807,11 +908,15 @@ input[type="password"]:focus {
     }
 
     .app-layout {
+        position: fixed;
+        inset: 0;
         width: 100%;
-        height: 100vh;
+        max-width: 100%;
+        height: 100%;
         height: 100dvh;
         border-radius: 0;
         border: none;
+        box-shadow: none;
     }
 
     .sidebar {
@@ -888,53 +993,12 @@ input[type="password"]:focus {
     .auth-container,
     .app-layout,
     .auth-error,
-    .message {
+    .message,
+    .lightbox-overlay {
         animation: none !important;
     }
 
     .chat-messages {
         scroll-behavior: auto;
-    }
-}
-
-/* تمام‌صفحه شدن کامل روی موبایل */
-@media (max-width: 768px) {
-    html,
-    body {
-        width: 100% !important;
-        height: 100% !important;
-        height: 100dvh !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        overflow: hidden !important;
-    }
-
-    #chat-screen,
-    .chat-container,
-    .app-container {
-        position: fixed !important;
-        inset: 0 !important;
-        width: 100% !important;
-        max-width: 100% !important;
-        height: 100% !important;
-        height: 100dvh !important;
-        max-height: none !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        border: none !important;
-        border-radius: 0 !important;
-    }
-
-    .sidebar,
-    #chat-main,
-    .chat-main {
-        width: 100% !important;
-        max-width: 100% !important;
-        height: 100% !important;
-        border-radius: 0 !important;
-    }
-
-    .chat-input-area {
-        padding-bottom: calc(10px + env(safe-area-inset-bottom)) !important;
     }
 }

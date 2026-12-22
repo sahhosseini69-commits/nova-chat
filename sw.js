@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nova-chat-v1';
+const CACHE_NAME = 'nova-chat-v3';
 const APP_SHELL_ASSETS = [
     './',
     './index.html',
