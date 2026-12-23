@@ -1,0 +1,3414 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: 'Vazirmatn', Tahoma, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+}
+
+body {
+    background-color: #020306;
+    color: #f8fafc;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+}
+
+/* شبکه نوری متحرک در پس‌زمینه کل صفحه */
+body::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, 0.06) 1px, transparent 1px);
+    background-size: 42px 42px;
+    mask-image: radial-gradient(circle at center, black 35%, transparent 85%);
+    -webkit-mask-image: radial-gradient(circle at center, black 35%, transparent 85%);
+    animation: moveGrid 20s linear infinite;
+    z-index: 0;
+    pointer-events: none;
+}
+
+@keyframes moveGrid {
+    0% { background-position: 0 0; }
+    100% { background-position: 42px 42px; }
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* هاله‌های نوری شفق قطبی در پس‌زمینه */
+.bg-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(100px);
+    z-index: 0;
+    opacity: 0.48;
+    animation: floatOrb 14s infinite alternate ease-in-out;
+    will-change: transform;
+    pointer-events: none;
+}
+
+.orb-1 {
+    width: 420px;
+    height: 420px;
+    background: radial-gradient(circle, #00d2ff 0%, #1d4ed8 60%, transparent 100%);
+    top: -5%;
+    right: 10%;
+}
+
+.orb-2 {
+    width: 450px;
+    height: 450px;
+    background: radial-gradient(circle, #9333ea 0%, #3b0764 60%, transparent 100%);
+    bottom: -8%;
+    left: 10%;
+    animation-delay: -7s;
+}
+
+@keyframes floatOrb {
+    0% { transform: translate(0, 0) scale(1) rotate(0deg); }
+    50% { transform: translate(40px, -30px) scale(1.12) rotate(10deg); }
+    100% { transform: translate(-20px, 35px) scale(0.95) rotate(-10deg); }
+}
+
+/* پنل شیشه‌ای با حاشیه درخشان */
+.glass-card {
+    position: relative;
+    z-index: 1;
+    background: rgba(9, 12, 20, 0.78);
+    backdrop-filter: blur(24px) saturate(140%);
+    -webkit-backdrop-filter: blur(24px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow:
+        0 30px 60px -15px rgba(0, 0, 0, 0.95),
+        0 0 40px rgba(56, 189, 248, 0.06),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+button:focus-visible,
+label.icon-btn:focus-within {
+    outline: 2px solid rgba(56, 189, 248, 0.75);
+    outline-offset: 2px;
+}
+
+/* =========================================================
+   صفحه ورود مینیمال و تیره (الهام‌گرفته از تلگرام و اپل)
+   ========================================================= */
+body:has(#auth-screen:not(.hidden)) {
+    background: radial-gradient(circle at 50% -10%, rgba(14, 165, 233, 0.14) 0%, #05070c 48%, #020306 100%);
+    overflow-y: auto;
+    padding: 20px 0;
+}
+
+body:has(#auth-screen:not(.hidden))::before,
+body:has(#auth-screen:not(.hidden)) .bg-orb {
+    display: none !important;
+}
+
+.auth-container {
+    position: relative;
+    z-index: 2;
+    width: 92%;
+    max-width: 390px;
+    margin: auto;
+    padding: 36px 30px 30px;
+    border-radius: 28px;
+    background: #0a0e17;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    box-shadow:
+        0 28px 60px -20px rgba(0, 0, 0, 0.85),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    text-align: center;
+    animation: fadeInScale 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.auth-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 26px;
+}
+
+.brand-logo {
+    width: 64px;
+    height: 64px;
+    margin-bottom: 14px;
+    background: linear-gradient(145deg, rgba(56, 189, 248, 0.14), rgba(37, 99, 235, 0.08));
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    border-radius: 20px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    box-shadow:
+        0 12px 28px -10px rgba(14, 165, 233, 0.35),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.auth-brand-badge {
+    font-size: 12px;
+    font-weight: 600;
+    color: #38bdf8;
+    letter-spacing: 0.2px;
+    margin-bottom: 4px;
+}
+
+.auth-container h2 {
+    font-size: 24px;
+    font-weight: 700;
+    color: #f8fafc;
+    margin-bottom: 6px;
+    letter-spacing: -0.2px;
+}
+
+.subtitle {
+    font-size: 13px;
+    color: #94a3b8;
+    margin-bottom: 26px;
+}
+
+.auth-container .subtitle {
+    margin-bottom: 0;
+    line-height: 1.65;
+    color: #8492a6;
+}
+
+#register-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.auth-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    text-align: right;
+}
+
+.auth-label {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #cbd5e1;
+    padding-right: 4px;
+}
+
+.auth-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.auth-input-prefix,
+.auth-input-icon {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 2;
+    color: #64748b;
+    font-size: 15px;
+    font-weight: 600;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.2s ease;
+}
+
+.auth-input-wrap:focus-within .auth-input-prefix,
+.auth-input-wrap:focus-within .auth-input-icon {
+    color: #38bdf8;
+}
+
+.auth-container .auth-input-wrap input[type="text"] {
+    padding: 13px 16px 13px 38px;
+}
+
+.auth-container .auth-input-wrap.password-group input {
+    padding: 13px 44px 13px 40px;
+}
+
+.auth-container input[type="text"],
+.auth-container input[type="password"] {
+    background-color: #101624;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 14px;
+    font-size: 15px;
+    color: #f8fafc;
+    caret-color: #38bdf8;
+}
+
+.auth-container input[type="text"]::placeholder,
+.auth-container input[type="password"]::placeholder {
+    color: #64748b;
+}
+
+.auth-container input[type="text"]:focus,
+.auth-container input[type="password"]:focus {
+    background-color: #131b2c;
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14);
+}
+
+/* رفع کامل مشکل پس‌زمینه زرد Autofill در فایرفاکس و کروم */
+.auth-container input:-webkit-autofill,
+.auth-container input:-webkit-autofill:hover,
+.auth-container input:-webkit-autofill:active,
+.auth-container input:autofill {
+    -webkit-box-shadow: 0 0 0 1000px #101624 inset !important;
+    box-shadow: 0 0 0 1000px #101624 inset !important;
+    -webkit-text-fill-color: #f8fafc !important;
+    color: #f8fafc !important;
+    caret-color: #38bdf8 !important;
+    filter: none !important;
+    transition: background-color 99999s ease-in-out 0s;
+}
+
+.auth-container input:-webkit-autofill:focus,
+.auth-container input:autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px #131b2c inset, 0 0 0 3px rgba(56, 189, 248, 0.14) !important;
+    box-shadow: 0 0 0 1000px #131b2c inset, 0 0 0 3px rgba(56, 189, 248, 0.14) !important;
+}
+
+.password-group {
+    position: relative;
+}
+
+.password-group input {
+    padding-right: 46px;
+}
+
+.password-toggle-btn {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+    z-index: 2;
+    width: 34px;
+    height: 34px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: #64748b;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.password-toggle-btn:hover {
+    color: #e2e8f0;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.auth-hint {
+    margin-top: 2px;
+    font-size: 12px;
+    color: #64748b;
+    line-height: 1.6;
+}
+
+input[type="text"],
+input[type="password"] {
+    width: 100%;
+    padding: 14px 16px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(3, 5, 10, 0.85);
+    color: #f8fafc;
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+input[type="text"]:focus,
+input[type="password"]:focus {
+    border-color: #38bdf8;
+    background: rgba(5, 8, 16, 0.95);
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18), 0 0 20px rgba(56, 189, 248, 0.12);
+}
+
+.primary-btn {
+    padding: 14px 18px;
+    border: none;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    color: white;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 10px 25px -5px rgba(14, 165, 233, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    transition: transform 0.25s ease, box-shadow 0.25s ease, opacity 0.2s ease;
+}
+
+.primary-btn:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 30px -5px rgba(99, 102, 241, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.primary-btn:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
+/* دکمه اختصاصی صفحه ورود (اولویت بالاتر از .primary-btn) */
+.auth-container .auth-submit-btn {
+    margin-top: 6px;
+    padding: 14px 18px;
+    border-radius: 14px;
+    background: linear-gradient(180deg, #0ea5e9 0%, #0284c7 100%);
+    box-shadow:
+        0 10px 24px -8px rgba(14, 165, 233, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.auth-container .auth-submit-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    background: linear-gradient(180deg, #38bdf8 0%, #0ea5e9 100%);
+    box-shadow:
+        0 14px 28px -8px rgba(14, 165, 233, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.danger-btn {
+    padding: 12px 16px;
+    border: none;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #ef4444, #dc2626);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 8px 20px -5px rgba(239, 68, 68, 0.55);
+    transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.danger-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    opacity: 0.95;
+}
+
+.primary-btn:disabled,
+.secondary-btn:disabled,
+.danger-btn:disabled,
+.send-btn:disabled,
+.icon-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.auth-error {
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    color: #fca5a5;
+    font-size: 13px;
+    line-height: 1.6;
+    padding: 10px 12px;
+    border-radius: 12px;
+    text-align: center;
+    animation: shakeError 0.35s ease-in-out;
+}
+
+.chat-info-notice {
+    background: rgba(14, 165, 233, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #bae6fd;
+    animation: none;
+}
+
+@keyframes shakeError {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+}
+
+/* ساختار اصلی دو ستونه پیام‌رسان */
+.app-layout {
+    width: 96%;
+    max-width: 1080px;
+    height: 91vh;
+    height: 91dvh;
+    border-radius: 26px;
+    display: flex;
+    overflow: hidden;
+    animation: fadeInScale 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sidebar {
+    width: 315px;
+    min-width: 280px;
+    background: rgba(5, 7, 13, 0.85);
+    border-left: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    flex-direction: column;
+    z-index: 2;
+}
+
+.sidebar-header {
+    padding: 16px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    background: rgba(255, 255, 255, 0.015);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.my-profile {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+}
+
+.my-profile > div {
+    min-width: 0;
+}
+
+.my-profile h4 {
+    font-size: 14px;
+    font-weight: 600;
+    color: #f8fafc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.online-text {
+    font-size: 11px;
+    color: #10b981;
+    text-shadow: 0 0 8px rgba(16, 185, 129, 0.4);
+}
+
+.header-actions {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.icon-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    color: #cbd5e1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.icon-btn:hover:not(:disabled) {
+    background: rgba(56, 189, 248, 0.16);
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.4);
+    box-shadow: 0 0 15px rgba(56, 189, 248, 0.2);
+}
+
+.icon-btn.danger:hover:not(:disabled) {
+    background: rgba(239, 68, 68, 0.18);
+    color: #f87171;
+    border-color: rgba(239, 68, 68, 0.4);
+    box-shadow: 0 0 15px rgba(239, 68, 68, 0.2);
+}
+
+.mobile-back-btn {
+    display: none;
+}
+
+.search-box {
+    padding: 12px 16px;
+}
+
+.search-box input {
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-size: 13px;
+    background: rgba(2, 3, 6, 0.75);
+}
+
+.section-label {
+    font-size: 11px;
+    color: #64748b;
+    padding: 6px 18px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+}
+
+.chat-list {
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 6px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.chat-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 12px;
+    border-radius: 15px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.chat-item:hover {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.05);
+}
+
+.chat-item.active {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.2), rgba(99, 102, 241, 0.18));
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    box-shadow: 0 4px 20px rgba(14, 165, 233, 0.15);
+}
+
+.avatar-wrapper {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+}
+
+.avatar {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #0284c7, #7c3aed);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-weight: 700;
+    font-size: 17px;
+    color: white;
+    user-select: none;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(124, 58, 237, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.status-dot {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2.5px solid #06080f;
+}
+
+.status-dot.online {
+    background-color: #10b981;
+    box-shadow: 0 0 10px #10b981;
+}
+
+.status-dot.offline {
+    background-color: #475569;
+}
+
+.chat-item-info {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.chat-item-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 3px;
+}
+
+.chat-item-name {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: #f8fafc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.chat-item-preview {
+    font-size: 12px;
+    color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ستون اصلی چت با پس‌زمینه متحرک شفق نئونی */
+.chat-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    background: radial-gradient(circle at 20% 20%, #091124 0%, #03050a 70%, #010204 100%);
+}
+
+.chat-main::before {
+    content: "";
+    position: absolute;
+    width: 160%;
+    height: 160%;
+    top: -30%;
+    left: -30%;
+    background:
+        radial-gradient(circle at 30% 40%, rgba(14, 165, 233, 0.18), transparent 42%),
+        radial-gradient(circle at 70% 60%, rgba(139, 92, 246, 0.18), transparent 45%),
+        radial-gradient(circle at 50% 80%, rgba(6, 182, 212, 0.14), transparent 40%);
+    animation: chatAuroraMove 16s ease-in-out infinite alternate;
+    will-change: transform;
+    z-index: 0;
+    pointer-events: none;
+}
+
+@keyframes chatAuroraMove {
+    0% { transform: translate(0%, 0%) rotate(0deg) scale(1); }
+    50% { transform: translate(6%, -5%) rotate(12deg) scale(1.08); }
+    100% { transform: translate(-6%, 6%) rotate(-10deg) scale(1.03); }
+}
+
+.chat-header {
+    position: relative;
+    z-index: 2;
+    padding: 13px 20px;
+    background: rgba(7, 10, 18, 0.84);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.active-chat-info {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+}
+
+.active-chat-info > div {
+    min-width: 0;
+}
+
+.active-chat-info h3 {
+    font-size: 15px;
+    font-weight: 600;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.status-sub {
+    display: block;
+    font-size: 12px;
+    color: #38bdf8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.chat-messages {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    padding: 20px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-behavior: smooth;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.chat-messages::-webkit-scrollbar,
+.chat-list::-webkit-scrollbar {
+    width: 5px;
+}
+
+.chat-messages::-webkit-scrollbar-thumb,
+.chat-list::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+}
+
+.empty-chat-state {
+    margin: auto;
+    text-align: center;
+    color: #64748b;
+    font-size: 13px;
+    padding: 18px 22px;
+    border-radius: 16px;
+    background: rgba(15, 21, 35, 0.45);
+    border: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+/* حباب‌های پیام مدرن با انیمیشن فنری */
+.message {
+    max-width: 76%;
+    padding: 11px 15px;
+    border-radius: 20px;
+    font-size: 14px;
+    line-height: 1.65;
+    word-wrap: break-word;
+    overflow-wrap: anywhere;
+    display: flex;
+    flex-direction: column;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    will-change: transform, opacity;
+    transition: box-shadow 0.2s ease;
+}
+
+.message.editing-active {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+}
+
+.sent {
+    background: linear-gradient(135deg, rgba(2, 132, 199, 0.92), rgba(79, 70, 229, 0.92));
+    color: #ffffff;
+    align-self: flex-start;
+    border-bottom-right-radius: 5px;
+    transform-origin: bottom right;
+    box-shadow: 0 8px 22px -6px rgba(79, 70, 229, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    animation: popSentMessage 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.received {
+    background: rgba(15, 21, 35, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    color: #f1f5f9;
+    align-self: flex-end;
+    border-bottom-left-radius: 5px;
+    transform-origin: bottom left;
+    box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    animation: popReceivedMessage 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes popSentMessage {
+    0% {
+        opacity: 0;
+        transform: translate(14px, 16px) scale(0.92);
+    }
+    100% {
+        opacity: 1;
+        transform: translate(0, 0) scale(1);
+    }
+}
+
+@keyframes popReceivedMessage {
+    0% {
+        opacity: 0;
+        transform: translate(-14px, 16px) scale(0.92);
+    }
+    100% {
+        opacity: 1;
+        transform: translate(0, 0) scale(1);
+    }
+}
+
+.sender-name {
+    font-size: 11px;
+    font-weight: 600;
+    color: #38bdf8;
+    margin-bottom: 4px;
+}
+
+.message p {
+    white-space: pre-wrap;
+}
+
+.msg-link {
+    color: #7dd3fc;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    word-break: break-all;
+}
+
+.sent .msg-link {
+    color: #e0f2fe;
+}
+
+.message img {
+    display: block;
+    max-width: 100%;
+    max-height: 360px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: 14px;
+    margin-top: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    cursor: zoom-in;
+    transition: opacity 0.18s ease;
+}
+
+.message img:hover {
+    opacity: 0.92;
+}
+
+.msg-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+    font-size: 10px;
+    opacity: 0.85;
+}
+
+.msg-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-right: auto;
+}
+
+.msg-edited {
+    font-size: 10px;
+    opacity: 0.8;
+    font-style: italic;
+}
+
+.msg-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    opacity: 0.45;
+    transition: opacity 0.18s ease;
+}
+
+.message:hover .msg-actions,
+.message:focus-within .msg-actions {
+    opacity: 1;
+}
+
+.msg-action-btn {
+    width: 24px;
+    height: 24px;
+    border: none;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.msg-action-btn:hover {
+    background: rgba(255, 255, 255, 0.28);
+    transform: scale(1.06);
+}
+
+.msg-action-btn.delete:hover {
+    background: rgba(239, 68, 68, 0.85);
+}
+
+/* نوار حالت ویرایش بالای کادر تایپ */
+.edit-banner {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 16px;
+    background: rgba(14, 165, 233, 0.12);
+    border-top: 1px solid rgba(56, 189, 248, 0.32);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+.edit-banner-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border-right: 3px solid #38bdf8;
+    padding-right: 10px;
+}
+
+.edit-banner-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #38bdf8;
+}
+
+.edit-banner-preview {
+    font-size: 12.5px;
+    color: #cbd5e1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.edit-cancel-btn {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    border-radius: 10px;
+}
+
+.emoji-picker {
+    position: absolute;
+    bottom: 76px;
+    right: 18px;
+    max-width: calc(100% - 36px);
+    background: rgba(11, 15, 26, 0.96);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    padding: 10px 14px;
+    border-radius: 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 22px;
+    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.8);
+    user-select: none;
+    z-index: 10;
+}
+
+.emoji-picker span {
+    cursor: pointer;
+    transition: transform 0.15s ease;
+}
+
+.emoji-picker span:hover {
+    transform: scale(1.25);
+}
+
+/* نوار تایپ پایین */
+.chat-input-area {
+    position: relative;
+    z-index: 2;
+    padding: 12px 16px;
+    background: rgba(7, 10, 18, 0.86);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#message-input {
+    flex: 1;
+    min-width: 0;
+    padding: 11px 18px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(2, 3, 7, 0.85);
+    color: #f8fafc;
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+#message-input:focus {
+    border-color: #38bdf8;
+    box-shadow: 0 0 15px rgba(56, 189, 248, 0.15);
+}
+
+.send-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    border-radius: 50%;
+    border: none;
+    background: linear-gradient(135deg, #00d2ff, #3b82f6);
+    color: white;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    box-shadow: 0 4px 18px rgba(0, 210, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.send-btn:hover:not(:disabled) {
+    transform: scale(1.06);
+    box-shadow: 0 6px 22px rgba(0, 210, 255, 0.65);
+}
+
+.send-btn:active:not(:disabled) {
+    transform: scale(0.95);
+}
+
+/* مودال‌ها */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.8);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 16px;
+    z-index: 50;
+}
+
+.modal-box {
+    width: 100%;
+    max-width: 360px;
+    padding: 28px;
+    border-radius: 22px;
+    text-align: center;
+}
+
+.modal-box h3 {
+    margin-bottom: 6px;
+}
+
+.modal-box .subtitle {
+    margin-bottom: 18px;
+}
+
+.modal-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.modal-actions button {
+    flex: 1;
+}
+
+.secondary-btn {
+    padding: 12px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.05);
+    color: #cbd5e1;
+    cursor: pointer;
+    transition: background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.secondary-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+/* پنجره بزرگ‌نمایی تصاویر (Lightbox) */
+.lightbox-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 3, 8, 0.92);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    z-index: 80;
+    animation: fadeInScale 0.2s ease-out;
+}
+
+.lightbox-overlay img {
+    max-width: 94vw;
+    max-height: 88dvh;
+    border-radius: 14px;
+    object-fit: contain;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.lightbox-close {
+    position: fixed;
+    top: max(16px, env(safe-area-inset-top));
+    left: 16px;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(15, 23, 42, 0.85);
+    color: #f8fafc;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.lightbox-close:hover {
+    background: rgba(239, 68, 68, 0.85);
+    transform: scale(1.05);
+}
+
+@keyframes fadeInScale {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+/* بهینه‌سازی اختصاصی و تمام‌صفحه برای موبایل */
+@media (max-width: 768px) {
+    body:has(#auth-screen:not(.hidden)) {
+        padding: 0;
+    }
+
+    .auth-container {
+        width: 100%;
+        max-width: 100%;
+        min-height: 100%;
+        min-height: 100dvh;
+        border-radius: 0;
+        border: none;
+        background: transparent;
+        box-shadow: none;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: max(32px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom));
+    }
+
+    .auth-container #register-form {
+        max-width: 360px;
+        width: 100%;
+        margin: 0 auto;
+    }
+
+    .bg-orb {
+        filter: blur(75px);
+        opacity: 0.4;
+    }
+
+    .glass-card {
+        backdrop-filter: blur(14px) saturate(130%);
+        -webkit-backdrop-filter: blur(14px) saturate(130%);
+    }
+
+    .app-layout {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        max-width: 100%;
+        height: 100%;
+        height: 100dvh;
+        border-radius: 0;
+        border: none;
+        box-shadow: none;
+    }
+
+    .sidebar {
+        width: 100%;
+        min-width: 0;
+        height: 100%;
+        border-left: none;
+    }
+
+    .sidebar-header {
+        padding-top: max(14px, env(safe-area-inset-top));
+    }
+
+    .chat-main {
+        width: 100%;
+        height: 100%;
+    }
+
+    .chat-header {
+        padding: 12px 14px;
+        padding-top: max(12px, env(safe-area-inset-top));
+    }
+
+    .chat-messages {
+        padding: 14px 12px;
+    }
+
+    .chat-input-area {
+        padding: 10px 12px;
+        padding-bottom: max(10px, env(safe-area-inset-bottom));
+    }
+
+    .emoji-picker {
+        bottom: calc(70px + env(safe-area-inset-bottom));
+        right: 12px;
+        max-width: calc(100% - 24px);
+    }
+
+    /* انیمیشن نرم ورود و خروج چت تلگرامی در انتهای فایل تعریف شده است */
+
+    .mobile-back-btn {
+        display: flex;
+    }
+
+    .message {
+        max-width: 85%;
+        font-size: 14px;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    .msg-actions {
+        opacity: 0.85;
+    }
+
+    .message img {
+        max-height: 280px;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    #message-input {
+        font-size: 16px;
+    }
+}
+
+/* احترام به تنظیمات کاهش انیمیشن کاربر */
+@media (prefers-reduced-motion: reduce) {
+    body::before,
+    .bg-orb,
+    .chat-main::before,
+    .auth-container,
+    .app-layout,
+    .auth-error,
+    .message,
+    .lightbox-overlay {
+        animation: none !important;
+    }
+
+    .chat-messages {
+        scroll-behavior: auto;
+    }
+}
+
+/* استایل عکس و رنگ‌های پروفایل */
+.avatar {
+    overflow: hidden;
+}
+
+.avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.avatar-c-default { background: linear-gradient(135deg, #0284c7, #7c3aed); }
+.avatar-c-emerald { background: linear-gradient(135deg, #059669, #10b981); }
+.avatar-c-sunset  { background: linear-gradient(135deg, #f97316, #ec4899); }
+.avatar-c-rose    { background: linear-gradient(135deg, #e11d48, #9333ea); }
+.avatar-c-gold    { background: linear-gradient(135deg, #d97706, #eab308); }
+.avatar-c-cyan    { background: linear-gradient(135deg, #06b6d4, #2563eb); }
+
+.my-profile.clickable,
+.active-chat-info.clickable {
+    cursor: pointer;
+    padding: 4px 6px;
+    margin: -4px -6px;
+    border-radius: 14px;
+    transition: background-color 0.2s ease;
+}
+
+.my-profile.clickable:hover,
+.active-chat-info.clickable:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+/* پنجره ویرایش و نمایش پروفایل */
+.profile-modal-box {
+    max-width: 390px;
+    max-height: 90dvh;
+    overflow-y: auto;
+}
+
+.profile-avatar-editor {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.profile-avatar-large {
+    width: 88px;
+    height: 88px;
+    min-width: 88px;
+    font-size: 32px;
+    margin: 0 auto;
+    border: 2px solid rgba(255, 255, 255, 0.16);
+}
+
+.profile-avatar-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+}
+
+.profile-upload-btn {
+    padding: 8px 14px;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#remove-avatar-btn {
+    padding: 8px 14px;
+    font-size: 13px;
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.35);
+}
+
+.color-swatches-wrapper {
+    margin-bottom: 16px;
+    text-align: center;
+}
+
+.field-label {
+    display: block;
+    font-size: 12px;
+    color: #94a3b8;
+    margin-bottom: 6px;
+    text-align: right;
+}
+
+.color-swatches-wrapper .field-label {
+    text-align: center;
+    margin-bottom: 8px;
+}
+
+.color-swatches {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+}
+
+.color-swatch {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.color-swatch:hover {
+    transform: scale(1.12);
+}
+
+.color-swatch.selected {
+    border-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.45);
+    transform: scale(1.12);
+}
+
+.profile-field {
+    margin-bottom: 12px;
+    text-align: right;
+}
+
+.profile-field input {
+    padding: 11px 14px;
+    font-size: 14px;
+}
+
+.view-profile-username {
+    font-size: 13px;
+    color: #38bdf8;
+    margin-top: 2px;
+}
+
+.view-profile-status {
+    font-size: 12px;
+    color: #94a3b8;
+    margin-top: 6px;
+}
+
+.view-profile-bio {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: rgba(2, 3, 7, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 13px;
+    line-height: 1.7;
+    color: #cbd5e1;
+    word-wrap: break-word;
+}
+/* نوار ریپلای بالای کادر تایپ */
+.reply-banner {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 16px;
+    background: rgba(139, 92, 246, 0.12);
+    border-top: 1px solid rgba(167, 139, 250, 0.35);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+}
+
+.reply-banner-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border-right: 3px solid #a78bfa;
+    padding-right: 10px;
+}
+
+.reply-banner-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #c4b5fd;
+}
+
+.reply-banner-preview {
+    font-size: 12.5px;
+    color: #cbd5e1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* باکس نقل‌قول ریپلای داخل حباب پیام */
+.msg-reply-quote {
+    background: rgba(2, 6, 23, 0.35);
+    border-right: 3px solid #38bdf8;
+    border-radius: 10px;
+    padding: 6px 10px;
+    margin-bottom: 6px;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.sent .msg-reply-quote {
+    background: rgba(255, 255, 255, 0.14);
+    border-right-color: #e0f2fe;
+}
+
+.msg-reply-quote:hover {
+    background: rgba(255, 255, 255, 0.22);
+}
+
+.msg-reply-sender {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    color: #7dd3fc;
+    margin-bottom: 2px;
+}
+
+.sent .msg-reply-sender {
+    color: #e0f2fe;
+}
+
+.msg-reply-text {
+    display: block;
+    font-size: 12px;
+    opacity: 0.85;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 240px;
+}
+
+.message.msg-highlight {
+    box-shadow: 0 0 0 3px #38bdf8, 0 0 26px rgba(56, 189, 248, 0.55) !important;
+}
+
+/* ری‌اکشن ایموجی زیر پیام‌ها */
+.msg-reactions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 6px;
+}
+
+.reaction-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(2, 6, 23, 0.35);
+    color: #f8fafc;
+    font-size: 12px;
+    cursor: pointer;
+    transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.reaction-pill:hover {
+    transform: scale(1.06);
+    background: rgba(255, 255, 255, 0.18);
+}
+
+.reaction-pill.active {
+    background: rgba(56, 189, 248, 0.28);
+    border-color: rgba(125, 211, 252, 0.75);
+}
+
+.reaction-picker {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(9, 13, 24, 0.96);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.65);
+    width: fit-content;
+}
+
+.reaction-picker button {
+    background: transparent;
+    border: none;
+    font-size: 17px;
+    padding: 2px 4px;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: transform 0.14s ease;
+}
+
+.reaction-picker button:hover {
+    transform: scale(1.28);
+}
+
+/* تیک دیده شدن پیام */
+.msg-check {
+    font-size: 11px;
+    letter-spacing: -2px;
+    margin-right: 2px;
+}
+
+.msg-check.seen {
+    color: #7dd3fc;
+    text-shadow: 0 0 8px rgba(125, 211, 252, 0.6);
+}
+
+/* بهینه‌سازی لمسی و ریسپانسیو برای قابلیت‌های جدید (موبایل و PC) */
+.msg-reply-text {
+    max-width: 100%;
+}
+
+.reaction-picker {
+    flex-wrap: wrap;
+    max-width: 100%;
+}
+
+@media (hover: none), (max-width: 768px) {
+    .msg-actions {
+        opacity: 1;
+        gap: 6px;
+    }
+
+    .msg-action-btn {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+    }
+
+    .reaction-pill {
+        padding: 4px 10px;
+        font-size: 13px;
+    }
+
+    .reaction-picker {
+        padding: 6px 10px;
+        gap: 6px;
+    }
+
+    .reaction-picker button {
+        font-size: 20px;
+        padding: 4px 6px;
+    }
+
+    .edit-banner,
+    .reply-banner {
+        padding: 8px 12px;
+    }
+
+    .modal-box {
+        max-height: 88dvh;
+        overflow-y: auto;
+        padding: 22px 18px;
+    }
+}
+
+/* شمارنده پیام خوانده‌نشده و زمان آخرین پیام در لیست مخاطبین */
+.chat-item-time {
+    font-size: 10.5px;
+    color: #64748b;
+    flex-shrink: 0;
+    margin-right: 6px;
+}
+
+.chat-item-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.unread-badge {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 2px 10px rgba(14, 165, 233, 0.45);
+}
+
+/* دکمه و نوار جستجو داخل چت */
+.chat-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.chat-search-bar {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    background: rgba(9, 13, 24, 0.94);
+    border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+}
+
+#chat-search-input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    background: rgba(2, 3, 7, 0.85);
+}
+
+.chat-search-count {
+    font-size: 11.5px;
+    color: #38bdf8;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.chat-search-nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.chat-search-btn {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    border-radius: 9px;
+}
+
+/* نوار وضعیت بلاک پایین چت و دکمه‌های مدیریت مخاطب */
+.blocked-banner {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: rgba(239, 68, 68, 0.12);
+    border-top: 1px solid rgba(239, 68, 68, 0.35);
+    color: #fca5a5;
+    font-size: 13px;
+    text-align: center;
+}
+
+.blocked-banner button {
+    padding: 7px 14px;
+    font-size: 12.5px;
+    border-radius: 10px;
+}
+
+.profile-manage-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.profile-manage-actions button {
+    width: 100%;
+    font-size: 13.5px;
+}
+
+.remove-contact-btn {
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.3);
+}
+
+@media (max-width: 768px) {
+    .chat-search-bar {
+        padding: 8px 10px;
+        gap: 6px;
+    }
+
+    #chat-search-input {
+        font-size: 16px;
+        padding: 8px 10px;
+    }
+
+    .chat-search-btn {
+        width: 34px;
+        height: 34px;
+        min-width: 34px;
+    }
+
+    .blocked-banner {
+        flex-wrap: wrap;
+        padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
+}
+
+/* استایل تب‌های پنجره گروه، کد دعوت و لیست اعضا (موبایل و PC) */
+.modal-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    padding: 4px;
+    border-radius: 14px;
+    background: rgba(2, 3, 7, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.modal-tab {
+    flex: 1;
+    padding: 9px 12px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.modal-tab.active {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.28), rgba(99, 102, 241, 0.28));
+    color: #ffffff;
+}
+
+.invite-code-box {
+    margin-top: 14px;
+    padding: 12px;
+    border-radius: 14px;
+    background: rgba(14, 165, 233, 0.08);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.invite-code-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.invite-code-row code {
+    flex: 1;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: rgba(2, 3, 7, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #38bdf8;
+    font-family: monospace;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-align: center;
+    user-select: all;
+}
+
+.copy-code-btn {
+    padding: 9px 14px;
+    font-size: 13px;
+    border-radius: 10px;
+    flex-shrink: 0;
+}
+
+.group-members-section {
+    margin-top: 14px;
+    text-align: right;
+}
+
+.group-members-list {
+    max-height: 165px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 12px;
+    background: rgba(2, 3, 7, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.group-member-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 13px;
+}
+
+.group-admin-badge {
+    font-size: 10.5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.18);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.group-avatar-badge {
+    position: absolute;
+    bottom: -1px;
+    right: -1px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #10b981;
+    border: 2px solid #06080f;
+    color: #fff;
+    font-size: 9px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#remove-group-avatar-btn {
+    padding: 8px 14px;
+    font-size: 13px;
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.35);
+}
+
+/* نوار ضبط پیام صوتی و پخش‌کننده تلگرامی داخل حباب (موبایل و PC) */
+.voice-record-bar {
+    position: relative;
+    z-index: 2;
+    padding: 10px 16px;
+    background: rgba(10, 15, 28, 0.96);
+    border-top: 1px solid rgba(56, 189, 248, 0.28);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.voice-rec-indicator {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.voice-rec-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #ef4444;
+    box-shadow: 0 0 12px rgba(239, 68, 68, 0.85);
+    flex-shrink: 0;
+    animation: pulseRec 1s ease-in-out infinite;
+}
+
+@keyframes pulseRec {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.8); }
+}
+
+.voice-rec-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #e2e8f0;
+    white-space: nowrap;
+}
+
+.voice-rec-timer {
+    font-size: 12.5px;
+    font-family: monospace;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    padding: 3px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.voice-rec-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+/* پخش‌کننده ویس با قالب تلگرام */
+.tg-voice-player {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 225px;
+    max-width: 280px;
+    width: 100%;
+    margin-top: 4px;
+    padding: 2px 0;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.tg-voice-player audio {
+    display: none;
+}
+
+.tg-voice-play-btn {
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    border-radius: 50%;
+    border: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.18s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.sent .tg-voice-play-btn {
+    background: #ffffff;
+    color: #0284c7;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+.received .tg-voice-play-btn {
+    background: linear-gradient(135deg, #38bdf8, #0284c7);
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(14, 165, 233, 0.38);
+}
+
+.tg-voice-play-btn:hover {
+    transform: scale(1.06);
+}
+
+.tg-voice-play-btn:active {
+    transform: scale(0.92);
+}
+
+.tg-voice-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.tg-voice-waveform {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2.5px;
+    height: 28px;
+    cursor: pointer;
+    touch-action: none;
+    padding: 2px 0;
+}
+
+.tg-wave-bar {
+    flex: 1;
+    min-width: 2.5px;
+    max-width: 4px;
+    border-radius: 999px;
+    transition: background-color 0.14s ease, transform 0.14s ease;
+}
+
+.sent .tg-wave-bar {
+    background: rgba(255, 255, 255, 0.36);
+}
+
+.sent .tg-wave-bar.played {
+    background: #ffffff;
+}
+
+.received .tg-wave-bar {
+    background: rgba(148, 163, 184, 0.35);
+}
+
+.received .tg-wave-bar.played {
+    background: #38bdf8;
+}
+
+.tg-voice-waveform:hover .tg-wave-bar {
+    opacity: 0.95;
+}
+
+.tg-voice-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tg-voice-time {
+    font-size: 11px;
+    font-family: monospace;
+    opacity: 0.9;
+    letter-spacing: 0.2px;
+}
+
+.tg-voice-speed-btn {
+    border: none;
+    border-radius: 999px;
+    padding: 1px 7px;
+    font-size: 10.5px;
+    font-weight: 700;
+    font-family: monospace;
+    cursor: pointer;
+    transition: background-color 0.16s ease, transform 0.14s ease;
+}
+
+.sent .tg-voice-speed-btn {
+    background: rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+}
+
+.sent .tg-voice-speed-btn:hover {
+    background: rgba(255, 255, 255, 0.32);
+}
+
+.received .tg-voice-speed-btn {
+    background: rgba(56, 189, 248, 0.16);
+    color: #7dd3fc;
+}
+
+.received .tg-voice-speed-btn:hover {
+    background: rgba(56, 189, 248, 0.28);
+}
+
+.tg-voice-speed-btn:active {
+    transform: scale(0.92);
+}
+
+@media (max-width: 768px) {
+    .voice-record-bar {
+        padding: 10px 12px;
+        padding-bottom: max(10px, env(safe-area-inset-bottom));
+    }
+
+    .voice-rec-label {
+        font-size: 12px;
+    }
+
+    .tg-voice-player {
+        min-width: 205px;
+        max-width: 255px;
+        gap: 9px;
+    }
+
+    .tg-voice-play-btn {
+        width: 38px;
+        height: 38px;
+        min-width: 38px;
+    }
+
+    .tg-voice-waveform {
+        height: 26px;
+        gap: 2px;
+    }
+}
+
+/* نوار پیام پین‌شده بالای چت (موبایل و PC) */
+.pinned-banner {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 16px;
+    background: rgba(14, 165, 233, 0.11);
+    border-bottom: 1px solid rgba(56, 189, 248, 0.28);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    cursor: pointer;
+    transition: background-color 0.18s ease;
+}
+
+.pinned-banner:hover {
+    background: rgba(14, 165, 233, 0.18);
+}
+
+.pinned-banner-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: rgba(56, 189, 248, 0.18);
+    color: #38bdf8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.pinned-banner-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.pinned-banner-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: #38bdf8;
+}
+
+.pinned-banner-preview {
+    font-size: 12.5px;
+    color: #e2e8f0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* نشانگر زنده در حال نوشتن */
+.typing-indicator {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 18px;
+    font-size: 12px;
+    color: #7dd3fc;
+    background: rgba(6, 9, 17, 0.72);
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.typing-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.typing-dots i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #38bdf8;
+    display: inline-block;
+    animation: typingBounce 1.1s infinite ease-in-out;
+}
+
+.typing-dots i:nth-child(2) {
+    animation-delay: 0.18s;
+}
+
+.typing-dots i:nth-child(3) {
+    animation-delay: 0.36s;
+}
+
+@keyframes typingBounce {
+    0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+    40% { transform: translateY(-4px); opacity: 1; }
+}
+
+@media (max-width: 768px) {
+    .pinned-banner {
+        padding: 8px 12px;
+    }
+
+    .typing-indicator {
+        padding: 5px 12px;
+    }
+}
+
+/* منوی سه‌نقطه داخل پیام‌ها (موبایل و PC) */
+.message {
+    position: relative;
+}
+
+.message.menu-open {
+    z-index: 30;
+}
+
+.msg-menu-btn {
+    width: 24px;
+    height: 24px;
+    border: none;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.85);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.18s ease, transform 0.15s ease;
+    padding: 0;
+}
+
+.msg-menu-btn:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.msg-menu-btn:active {
+    transform: scale(0.92);
+}
+
+.msg-context-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    min-width: 200px;
+    padding: 6px;
+    border-radius: 14px;
+    background: rgba(11, 15, 28, 0.96);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    animation: fadeInMenu 0.14s ease-out;
+}
+
+.message.sent .msg-context-menu {
+    right: 0;
+    left: auto;
+}
+
+.message.received .msg-context-menu {
+    left: 0;
+    right: auto;
+}
+
+.msg-context-menu.open-up {
+    top: auto;
+    bottom: calc(100% + 6px);
+}
+
+@keyframes fadeInMenu {
+    from { opacity: 0; transform: translateY(4px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.msg-menu-reactions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+    padding: 4px 4px 6px;
+}
+
+.msg-menu-reactions button {
+    width: 30px;
+    height: 30px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    font-size: 16px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.msg-menu-reactions button:hover {
+    background: rgba(255, 255, 255, 0.12);
+    transform: scale(1.16);
+}
+
+.msg-menu-divider {
+    height: 1px;
+    background: rgba(255, 255, 255, 0.08);
+    margin: 2px 4px 4px;
+}
+
+.msg-menu-item {
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: #e2e8f0;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    cursor: pointer;
+    text-align: right;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.msg-menu-item:hover {
+    background: rgba(56, 189, 248, 0.14);
+    color: #ffffff;
+}
+
+.msg-menu-item.danger {
+    color: #fca5a5;
+}
+
+.msg-menu-item.danger:hover {
+    background: rgba(239, 68, 68, 0.18);
+    color: #fecaca;
+}
+
+/* =========================================================
+   پک نرمی، انیمیشن‌های فنری و حس اپلیکیشن نیتیو (موبایل و PC)
+   ========================================================= */
+:root {
+    --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* حذف کادر آبی لمس و تأخیر کلیک در موبایل */
+*, *::before, *::after {
+    -webkit-tap-highlight-color: transparent;
+}
+
+button, a, label, .chat-item, .clickable, .emoji-picker span {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* اسکرول ابریشمی و جلوگیری از تکان خوردن کل صفحه */
+.chat-messages,
+.chat-list,
+.group-members-list {
+    scroll-behavior: smooth;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* اسکرول‌بار خیلی باریک و محو روی PC */
+.chat-messages::-webkit-scrollbar,
+.chat-list::-webkit-scrollbar,
+.group-members-list::-webkit-scrollbar {
+    width: 5px;
+}
+
+.chat-messages::-webkit-scrollbar-thumb,
+.chat-list::-webkit-scrollbar-thumb,
+.group-members-list::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.22);
+    border-radius: 999px;
+    transition: background-color 0.25s ease;
+}
+
+.chat-messages::-webkit-scrollbar-thumb:hover,
+.chat-list::-webkit-scrollbar-thumb:hover {
+    background: rgba(56, 189, 248, 0.45);
+}
+
+/* نرمی تمام دکمه‌ها و حس فشرده شدن لمسی */
+.icon-btn,
+.primary-btn,
+.secondary-btn,
+.danger-btn,
+.send-btn,
+.modal-tab,
+.color-swatch,
+.reaction-pill,
+.msg-menu-btn {
+    transition:
+        transform 0.22s var(--ease-spring),
+        background-color 0.22s var(--ease-smooth),
+        border-color 0.22s var(--ease-smooth),
+        box-shadow 0.25s var(--ease-smooth),
+        opacity 0.2s ease;
+    will-change: transform;
+}
+
+.icon-btn:active,
+.primary-btn:active,
+.secondary-btn:active,
+.danger-btn:active,
+.send-btn:active,
+.reaction-pill:active {
+    transform: scale(0.92) !important;
+}
+
+.send-btn:hover {
+    transform: translateY(-1px) scale(1.04);
+    box-shadow: 0 8px 22px rgba(14, 165, 233, 0.42);
+}
+
+/* نرمی کارت‌های لیست چت و مخاطبین */
+.chat-item {
+    transition:
+        transform 0.24s var(--ease-smooth),
+        background-color 0.24s var(--ease-smooth),
+        border-color 0.24s var(--ease-smooth),
+        box-shadow 0.24s var(--ease-smooth);
+}
+
+.chat-item:hover {
+    transform: translateX(-3px);
+}
+
+.chat-item:active {
+    transform: scale(0.985);
+}
+
+/* نرمی کادرهای تایپ هنگام فوکوس */
+input, textarea {
+    transition:
+        border-color 0.24s var(--ease-smooth),
+        box-shadow 0.24s var(--ease-smooth),
+        background-color 0.24s var(--ease-smooth);
+}
+
+/* ورود نرم و فنری پیام‌های جدید */
+.message.sent {
+    animation: msgSlideSent 0.28s var(--ease-smooth) both;
+    transform-origin: bottom right;
+}
+
+.message.received {
+    animation: msgSlideReceived 0.28s var(--ease-smooth) both;
+    transform-origin: bottom left;
+}
+
+@keyframes msgSlideSent {
+    from {
+        opacity: 0;
+        transform: translate3d(10px, 12px, 0) scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+
+@keyframes msgSlideReceived {
+    from {
+        opacity: 0;
+        transform: translate3d(-10px, 12px, 0) scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+
+/* انیمیشن نرم عکس‌های داخل چت */
+.message img {
+    transition: transform 0.28s var(--ease-smooth), filter 0.25s ease;
+}
+
+.message img:hover {
+    transform: scale(1.015);
+}
+
+/* انیمیشن فنری ری‌اکشن‌ها */
+.reaction-pill {
+    animation: reactionPop 0.26s var(--ease-spring) both;
+}
+
+@keyframes reactionPop {
+    from {
+        opacity: 0;
+        transform: scale(0.65);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+/* انیمیشن باز شدن پنجره‌ها (Modal) و Lightbox */
+.modal-overlay {
+    animation: overlayFadeIn 0.22s var(--ease-smooth) both;
+}
+
+.modal-overlay .modal-box {
+    animation: modalSpringIn 0.3s var(--ease-spring) both;
+    will-change: transform, opacity;
+}
+
+.lightbox-overlay {
+    animation: overlayFadeIn 0.22s var(--ease-smooth) both;
+}
+
+.lightbox-overlay img {
+    animation: lightboxZoomIn 0.28s var(--ease-smooth) both;
+}
+
+@keyframes overlayFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes modalSpringIn {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 18px, 0) scale(0.94);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+
+@keyframes lightboxZoomIn {
+    from {
+        opacity: 0;
+        transform: scale(0.92);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+/* انیمیشن نرم نوارهای پین، ریپلای، ویرایش، جستجو، ضبط ویس و تایپینگ */
+.pinned-banner,
+.chat-search-bar {
+    animation: slideDownSoft 0.24s var(--ease-smooth) both;
+}
+
+.reply-banner,
+.edit-banner,
+.blocked-banner,
+.voice-record-bar,
+.typing-indicator {
+    animation: slideUpSoft 0.24s var(--ease-smooth) both;
+}
+
+.emoji-picker {
+    animation: emojiPopUp 0.24s var(--ease-spring) both;
+    transform-origin: bottom right;
+}
+
+.emoji-picker span {
+    display: inline-flex;
+    transition: transform 0.2s var(--ease-spring);
+}
+
+.emoji-picker span:hover {
+    transform: scale(1.28) translateY(-2px);
+}
+
+.emoji-picker span:active {
+    transform: scale(0.9);
+}
+
+@keyframes slideDownSoft {
+    from {
+        opacity: 0;
+        transform: translate3d(0, -10px, 0);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+@keyframes slideUpSoft {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 10px, 0);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+@keyframes emojiPopUp {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 10px, 0) scale(0.92);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+
+/* احترام به تنظیمات کاهش انیمیشن در سیستم‌عامل کاربر */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* =========================================================
+   بهینه‌سازی اسکرول ۶۰/۱۲۰ فریم بدون لگ (موبایل و PC)
+   ========================================================= */
+
+/* ۱. اسکرول نیتیو و سخت‌افزاری بدون تداخل با اینرسی انگشت و ماوس */
+.chat-messages,
+.chat-list {
+    scroll-behavior: auto !important;
+    transform: translateZ(0);
+    will-change: scroll-position;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* ۲. حذف لایه‌های اضافه GPU از دکمه‌های تکرارشونده داخل پیام‌ها */
+.icon-btn,
+.primary-btn,
+.secondary-btn,
+.danger-btn,
+.send-btn,
+.modal-tab,
+.color-swatch,
+.reaction-pill,
+.msg-menu-btn {
+    will-change: auto !important;
+}
+
+/* ۳. ایزوله‌سازی محاسبه چیدمان هر پیام بدون بریدن منوی سه‌نقطه */
+.message {
+    contain: layout style;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+.message.received {
+    background: rgba(18, 24, 42, 0.94);
+}
+
+/* ۴. سبک کردن لایه شیشه‌ای کادر اصلی (بزرگ‌ترین عامل لگ اسکرول) */
+.app-layout.glass-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(7, 10, 19, 0.96);
+}
+
+/* ۵. گوی‌های نورانی در صفحه ورود فعال بمانند و فقط داخل چت خاموش شوند */
+.bg-orb {
+    pointer-events: none;
+    transform: translateZ(0);
+}
+
+body:has(#chat-screen:not(.hidden)) .bg-orb {
+    animation: none !important;
+}
+
+/* ۶. جلوگیری از پرش تصاویر و حذف لایه اضافه GPU از پیام‌ها */
+.message {
+    will-change: auto !important;
+}
+
+.message img {
+    transform: translateZ(0);
+    backface-visibility: hidden;
+}
+
+/* ۷. بهینه‌سازی موبایل: بدون لگ در چت + حفظ افکت شیشه‌ای تلگرامی */
+@media (max-width: 768px) {
+    body:has(#chat-screen:not(.hidden)) .bg-orb {
+        display: none;
+    }
+
+    .msg-menu-btn {
+        width: 28px;
+        height: 28px;
+    }
+}
+
+/* برچسب پیام فورواردشده و پنجره انتخاب مقصد فوروارد */
+.msg-forwarded-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #7dd3fc;
+    margin-bottom: 4px;
+    opacity: 0.92;
+}
+
+.sent .msg-forwarded-tag {
+    color: #e0f2fe;
+}
+
+.forward-list {
+    max-height: 280px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 4px 2px;
+    text-align: right;
+}
+
+.forward-item {
+    width: 100%;
+    padding: 9px 11px;
+    border-radius: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(255, 255, 255, 0.03);
+    color: #f8fafc;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    text-align: right;
+    transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+}
+
+.forward-item:hover {
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.35);
+}
+
+.forward-item:active {
+    transform: scale(0.98);
+}
+
+.forward-item .avatar {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    font-size: 14px;
+}
+
+.forward-item-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.forward-item-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.forward-item-sub {
+    font-size: 11px;
+    color: #94a3b8;
+}
+
+/* هماهنگ‌سازی اسکرول‌بار پنجره فوروارد و تمام مودال‌ها با تم تیره */
+html {
+    color-scheme: dark;
+}
+
+.forward-list {
+    padding-left: 6px;
+    overscroll-behavior-y: contain;
+}
+
+.forward-list::-webkit-scrollbar,
+.profile-modal-box::-webkit-scrollbar,
+.modal-box::-webkit-scrollbar {
+    width: 5px;
+}
+
+.forward-list::-webkit-scrollbar-track,
+.profile-modal-box::-webkit-scrollbar-track,
+.modal-box::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.forward-list::-webkit-scrollbar-thumb,
+.profile-modal-box::-webkit-scrollbar-thumb,
+.modal-box::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.25);
+    border-radius: 999px;
+    transition: background-color 0.2s ease;
+}
+
+.forward-list::-webkit-scrollbar-thumb:hover,
+.profile-modal-box::-webkit-scrollbar-thumb:hover,
+.modal-box::-webkit-scrollbar-thumb:hover {
+    background: rgba(56, 189, 248, 0.55);
+}
+
+/* =========================================================
+   قالب شیشه مایع تلگرامی (Liquid Glass) با لبه‌های محدب و شکست نور
+   ========================================================= */
+
+/* هدر سایدبار (کنار پروفایل خودتان) هماهنگ با شیشه مایع */
+.sidebar-header {
+    position: relative;
+    background: linear-gradient(180deg, rgba(20, 29, 48, 0.74) 0%, rgba(11, 16, 28, 0.78) 100%);
+    backdrop-filter: blur(34px) saturate(165%) brightness(1.05);
+    -webkit-backdrop-filter: blur(34px) saturate(165%) brightness(1.05);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.16),
+        inset 0 -1px 0 rgba(125, 211, 252, 0.1);
+}
+
+/* افکت لبه محدب و شکست نور (Refractive Rim) برای کپسول‌های شیشه مایع */
+.chat-header::before,
+.chat-input-area::before,
+.voice-record-bar::before,
+.pinned-banner::before,
+.chat-search-bar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.4px;
+    background: linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.56) 0%,
+        rgba(125, 211, 252, 0.34) 22%,
+        rgba(255, 255, 255, 0.06) 48%,
+        rgba(167, 139, 250, 0.24) 76%,
+        rgba(255, 255, 255, 0.44) 100%
+    );
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+    z-index: 1;
+}
+
+/* هدر بالای چت (کنار پروفایل مخاطب/گروه) — کپسول شیشه مایع شناور مثل تلگرام */
+.chat-header {
+    position: relative;
+    z-index: 6;
+    margin: 10px 14px 0;
+    padding: 10px 16px;
+    border-radius: 26px;
+    border: none;
+    background: linear-gradient(180deg, rgba(22, 32, 54, 0.72) 0%, rgba(11, 17, 31, 0.78) 100%);
+    backdrop-filter: blur(36px) saturate(180%) brightness(1.06);
+    -webkit-backdrop-filter: blur(36px) saturate(180%) brightness(1.06);
+    box-shadow:
+        0 14px 34px -10px rgba(0, 0, 0, 0.62),
+        0 2px 10px rgba(0, 0, 0, 0.28),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.28),
+        inset 0 -1.5px 3px rgba(56, 189, 248, 0.14),
+        inset 0 0 18px rgba(255, 255, 255, 0.04);
+}
+
+.chat-header .icon-btn {
+    position: relative;
+    z-index: 2;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 50%;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.chat-header .icon-btn:hover:not(:disabled) {
+    background: rgba(56, 189, 248, 0.24);
+    border-color: rgba(125, 211, 252, 0.5);
+}
+
+/* نوارهای کمکی بالا (جستجو و پین) به‌شکل شناور و هماهنگ با هدر */
+.chat-search-bar,
+.pinned-banner {
+    position: relative;
+    z-index: 5;
+    margin: 8px 14px 0;
+    border-radius: 18px;
+    border: none;
+    background: linear-gradient(180deg, rgba(20, 29, 49, 0.74) 0%, rgba(11, 17, 31, 0.8) 100%);
+    backdrop-filter: blur(34px) saturate(170%) brightness(1.04);
+    -webkit-backdrop-filter: blur(34px) saturate(170%) brightness(1.04);
+    box-shadow:
+        0 10px 24px -8px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* عبور نرم پیام‌ها از پشت شیشه بالا و پایین با محوشدگی لطیف لبه‌ها */
+.chat-messages {
+    z-index: 1;
+    margin-top: -82px;
+    margin-bottom: -78px;
+    padding-top: 98px;
+    padding-bottom: 96px;
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 22px, #000 calc(100% - 22px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 22px, #000 calc(100% - 22px), transparent 100%);
+}
+
+/* نوار تایپ پایین چت (ایموجی، عکس، ویس، کادر متن و ارسال) — کپسول شیشه مایع */
+.chat-input-area {
+    position: relative;
+    z-index: 6;
+    margin: 0 14px 12px;
+    padding: 8px 10px;
+    border-radius: 30px;
+    border: none;
+    background: linear-gradient(180deg, rgba(22, 32, 54, 0.74) 0%, rgba(11, 17, 31, 0.8) 100%);
+    backdrop-filter: blur(38px) saturate(185%) brightness(1.06);
+    -webkit-backdrop-filter: blur(38px) saturate(185%) brightness(1.06);
+    box-shadow:
+        0 16px 38px -10px rgba(0, 0, 0, 0.68),
+        0 2px 10px rgba(0, 0, 0, 0.3),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.3),
+        inset 0 -1.5px 3px rgba(56, 189, 248, 0.16),
+        inset 0 0 20px rgba(255, 255, 255, 0.04);
+    gap: 6px;
+}
+
+.chat-input-area .icon-btn {
+    position: relative;
+    z-index: 2;
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #e2e8f0;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.chat-input-area .icon-btn:hover:not(:disabled) {
+    background: rgba(56, 189, 248, 0.24);
+    border-color: rgba(125, 211, 252, 0.5);
+    color: #ffffff;
+}
+
+#message-input {
+    position: relative;
+    z-index: 2;
+    background: rgba(6, 10, 20, 0.42);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    padding: 10px 16px;
+    border-radius: 999px;
+    color: #f8fafc;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+#message-input::placeholder {
+    color: rgba(203, 213, 225, 0.65);
+}
+
+#message-input:focus {
+    background: rgba(8, 14, 28, 0.58);
+    border-color: rgba(125, 211, 252, 0.55);
+    box-shadow:
+        inset 0 1px 3px rgba(0, 0, 0, 0.35),
+        0 0 0 3px rgba(56, 189, 248, 0.14);
+}
+
+.chat-input-area .send-btn {
+    position: relative;
+    z-index: 2;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+}
+
+/* نوار ضبط ویس با همان کپسول شیشه مایع */
+.voice-record-bar {
+    position: relative;
+    z-index: 6;
+    margin: 0 14px 12px;
+    padding: 9px 12px;
+    border-radius: 30px;
+    border: none;
+    background: linear-gradient(180deg, rgba(24, 30, 52, 0.78) 0%, rgba(12, 16, 30, 0.84) 100%);
+    backdrop-filter: blur(38px) saturate(185%) brightness(1.05);
+    -webkit-backdrop-filter: blur(38px) saturate(185%) brightness(1.05);
+    box-shadow:
+        0 16px 38px -10px rgba(0, 0, 0, 0.65),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.26),
+        inset 0 -1.5px 3px rgba(56, 189, 248, 0.18);
+}
+
+.edit-banner,
+.reply-banner,
+.blocked-banner {
+    z-index: 5;
+    margin: 0 14px 8px;
+    border-radius: 20px;
+    background: rgba(14, 21, 38, 0.8);
+    backdrop-filter: blur(36px) saturate(155%);
+    -webkit-backdrop-filter: blur(36px) saturate(155%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow:
+        0 10px 26px rgba(0, 0, 0, 0.38),
+        inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.typing-indicator {
+    z-index: 5;
+    width: fit-content;
+    margin: 0 16px 8px auto;
+    padding: 5px 14px;
+    border-radius: 999px;
+    background: rgba(14, 21, 38, 0.78);
+    backdrop-filter: blur(30px) saturate(160%);
+    -webkit-backdrop-filter: blur(30px) saturate(160%);
+    border: 1px solid rgba(125, 211, 252, 0.26);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.emoji-picker {
+    bottom: 84px;
+    background: rgba(14, 21, 38, 0.84);
+    backdrop-filter: blur(36px) saturate(165%);
+    -webkit-backdrop-filter: blur(36px) saturate(165%);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    box-shadow:
+        0 18px 40px rgba(0, 0, 0, 0.7),
+        inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+@media (max-width: 768px) {
+    .chat-header {
+        margin: max(8px, env(safe-area-inset-top)) 10px 0;
+        padding: 9px 12px;
+        border-radius: 24px;
+    }
+
+    .chat-search-bar,
+    .pinned-banner {
+        margin: 6px 10px 0;
+        border-radius: 16px;
+    }
+
+    .chat-messages {
+        margin-top: -78px;
+        margin-bottom: -82px;
+        padding-top: 94px;
+        padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    }
+
+    .chat-input-area,
+    .voice-record-bar {
+        margin: 0 10px max(10px, env(safe-area-inset-bottom));
+        padding: 7px 9px;
+        border-radius: 28px;
+    }
+
+    .edit-banner,
+    .reply-banner,
+    .blocked-banner {
+        margin: 0 10px 8px;
+        padding: 8px 12px;
+    }
+
+    .typing-indicator {
+        margin: 0 12px 8px auto;
+    }
+
+    .emoji-picker {
+        bottom: calc(80px + env(safe-area-inset-bottom));
+    }
+}
+
+/* =========================================================
+   اسکرول‌بار اختصاصی کپسولی و کاملاً گرد (هماهنگ در Firefox, Chrome, Edge)
+   ========================================================= */
+
+/* مخفی کردن اسکرول‌بار پیش‌فرض و تیز مرورگر برای چت و لیست مخاطبین */
+.chat-messages,
+.chat-list {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none;
+}
+
+.chat-messages::-webkit-scrollbar,
+.chat-list::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
+
+.sidebar {
+    position: relative;
+}
+
+/* مسیر و دستگیره اسکرول‌بار اختصاصی با لبه‌های کاملاً گرد و ملایم */
+.nova-scrollbar-track {
+    position: absolute;
+    left: 4px;
+    width: 14px;
+    z-index: 8;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.28s ease;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.nova-scrollbar-track.for-chat {
+    top: 86px;
+    bottom: 84px;
+}
+
+.nova-scrollbar-track.for-sidebar {
+    top: 162px;
+    bottom: 12px;
+}
+
+.nova-scrollbar-track.is-visible,
+.nova-scrollbar-track.is-dragging {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.nova-scrollbar-track.is-hidden {
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+.nova-scrollbar-thumb {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 5px;
+    min-height: 36px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(56, 189, 248, 0.45) 0%, rgba(129, 140, 248, 0.48) 100%);
+    box-shadow:
+        0 0 10px rgba(56, 189, 248, 0.22),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+    transform: translate3d(-50%, 0, 0);
+    cursor: pointer;
+    will-change: transform;
+    transition: width 0.2s ease, background 0.22s ease, box-shadow 0.22s ease;
+}
+
+.nova-scrollbar-track:hover .nova-scrollbar-thumb,
+.nova-scrollbar-track.is-dragging .nova-scrollbar-thumb {
+    width: 7px;
+    background: linear-gradient(180deg, rgba(56, 189, 248, 0.82) 0%, rgba(129, 140, 248, 0.86) 100%);
+    box-shadow:
+        0 0 14px rgba(56, 189, 248, 0.42),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+}
+
+/* اسکرول‌بار مودال‌ها (پنجره فوروارد، پروفایل، اعضای گروه) */
+.group-members-list::-webkit-scrollbar,
+.forward-list::-webkit-scrollbar,
+.profile-modal-box::-webkit-scrollbar,
+.modal-box::-webkit-scrollbar {
+    width: 6px;
+}
+
+.group-members-list::-webkit-scrollbar-track,
+.forward-list::-webkit-scrollbar-track,
+.profile-modal-box::-webkit-scrollbar-track,
+.modal-box::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.group-members-list::-webkit-scrollbar-thumb,
+.forward-list::-webkit-scrollbar-thumb,
+.profile-modal-box::-webkit-scrollbar-thumb,
+.modal-box::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, rgba(56, 189, 248, 0.35), rgba(129, 140, 248, 0.35));
+    border-radius: 999px;
+}
+
+.group-members-list::-webkit-scrollbar-thumb:hover,
+.forward-list::-webkit-scrollbar-thumb:hover,
+.profile-modal-box::-webkit-scrollbar-thumb:hover,
+.modal-box::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, rgba(56, 189, 248, 0.72), rgba(129, 140, 248, 0.72));
+}
+
+@supports (-moz-appearance: none) {
+    .group-members-list,
+    .forward-list,
+    .profile-modal-box,
+    .modal-box {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(56, 189, 248, 0.3) transparent;
+    }
+}
+
+/* در موبایل اسکرول‌بار اختصاصی مخفی شود (مثل اپلیکیشن تلگرام) */
+@media (max-width: 768px) {
+    .nova-scrollbar-track {
+        display: none !important;
+    }
+}
+
+/* =========================================================
+   انیمیشن فوق‌نرم ورود و خروج چت در موبایل (بدون لگ - سبک تلگرام)
+   ========================================================= */
+@media (max-width: 768px) {
+    .app-layout {
+        background: #03050a;
+    }
+
+    /* خاموش کردن انیمیشن پس‌زمینه شفق و ماسک‌های سنگین GPU روی موبایل */
+    .chat-main::before {
+        display: none !important;
+    }
+
+    .chat-main {
+        background: linear-gradient(180deg, #071022 0%, #040812 52%, #020409 100%);
+    }
+
+    .chat-messages {
+        mask-image: none !important;
+        -webkit-mask-image: none !important;
+    }
+
+    /* حذف mask-composite سنگین از ::before روی موبایل و جایگزینی با حاشیه شیشه‌ای سبک */
+    .chat-header::before,
+    .chat-input-area::before,
+    .voice-record-bar::before,
+    .pinned-banner::before,
+    .chat-search-bar::before {
+        display: none !important;
+    }
+
+    .sidebar-header {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: #080d18;
+    }
+
+    .chat-header,
+    .chat-input-area,
+    .voice-record-bar,
+    .chat-search-bar,
+    .pinned-banner,
+    .edit-banner,
+    .reply-banner,
+    .blocked-banner,
+    .typing-indicator {
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow:
+            0 8px 20px -8px rgba(0, 0, 0, 0.55),
+            inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+
+    /* مجازی‌سازی رندر پیام‌های خارج از کادر دید برای باز شدن آنی چت‌های شلوغ */
+    .message {
+        content-visibility: auto;
+        contain-intrinsic-size: auto 68px;
+        box-shadow: none !important;
+    }
+
+    .app-layout .sidebar {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 1;
+        contain: strict;
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+        transform: translate3d(0, 0, 0);
+        transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .app-layout .sidebar::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.42);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 25;
+        transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .app-layout.mobile-chat-open .sidebar {
+        transform: translate3d(16%, 0, 0);
+        pointer-events: none;
+    }
+
+    .app-layout.mobile-chat-open .sidebar::after {
+        opacity: 1;
+    }
+
+    .app-layout .chat-main {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 5;
+        display: flex !important;
+        contain: strict;
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+        transform: translate3d(-100%, 0, 0);
+        visibility: hidden;
+        pointer-events: none;
+        box-shadow: none;
+        border-right: 1px solid rgba(255, 255, 255, 0.08);
+        transition:
+            transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+            visibility 0s linear 0.24s;
+    }
+
+    .app-layout.mobile-chat-open .chat-main {
+        transform: translate3d(0, 0, 0);
+        visibility: visible;
+        pointer-events: auto;
+        transition:
+            transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+            visibility 0s linear 0s;
+    }
+
+    /* هنگام کشیدن صفحه با انگشت (سوایپ)، بدون تأخیر همراه انگشت حرکت کند */
+    .app-layout.mobile-swiping .sidebar,
+    .app-layout.mobile-swiping .sidebar::after,
+    .app-layout.mobile-swiping .chat-main {
+        transition: none !important;
+    }
+}
